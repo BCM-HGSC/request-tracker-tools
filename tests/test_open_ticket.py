@@ -36,3 +36,22 @@ def test_open_ticket_requires_an_id(monkeypatch, opened):
         cli.open_ticket()
 
     assert opened == []
+
+
+@pytest.mark.parametrize("arg", ["rt38613", "RT38613", "Rt38613"])
+def test_open_ticket_accepts_an_rt_prefix(monkeypatch, opened, arg):
+    monkeypatch.setattr("sys.argv", ["open-ticket", arg])
+
+    cli.open_ticket()
+
+    assert opened == ["https://rt.hgsc.bcm.edu/Ticket/Display.html?id=38613"]
+
+
+@pytest.mark.parametrize("arg", ["rt", "abc", "rt38613x", "38 613", "-1"])
+def test_open_ticket_rejects_a_non_id(monkeypatch, opened, arg):
+    monkeypatch.setattr("sys.argv", ["open-ticket", "1", arg])
+
+    with pytest.raises(SystemExit):
+        cli.open_ticket()
+
+    assert opened == []

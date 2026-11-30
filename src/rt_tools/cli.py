@@ -4,7 +4,12 @@ import logging
 import os
 import tomllib
 import webbrowser
-from argparse import ArgumentParser, Namespace, RawDescriptionHelpFormatter
+from argparse import (
+    ArgumentParser,
+    ArgumentTypeError,
+    Namespace,
+    RawDescriptionHelpFormatter,
+)
 from datetime import date, timedelta
 from pathlib import Path
 from sys import stdout
@@ -564,11 +569,28 @@ def open_ticket():
 def parse_open_ticket_arguments() -> Namespace:
     """Parse command line arguments for open-ticket."""
     parser = ArgumentParser(description="Open RT tickets in a browser")
-    parser.add_argument("ticket_ids", nargs="+", help="One or more RT ticket IDs")
+    parser.add_argument(
+        "ticket_ids",
+        nargs="+",
+        type=ticket_id_arg,
+        help="One or more RT ticket IDs, bare (38613) or prefixed (rt38613)",
+    )
     parser.add_argument(
         "--version", action="version", version=f"%(prog)s {__version__}"
     )
     return parser.parse_args()
+
+
+def ticket_id_arg(value: str) -> str:
+    """Normalize a ticket ID argument, accepting an optional ``rt`` prefix.
+
+    The prefix matches the ``rt{id}`` directory names download-ticket writes,
+    so a directory name can be pasted straight in.
+    """
+    digits = value[2:] if value[:2].lower() == "rt" else value
+    if not (digits.isascii() and digits.isdecimal()):
+        raise ArgumentTypeError(f"not a ticket ID: {value!r}")
+    return digits
 
 
 def make_parser(description: str) -> ArgumentParser:

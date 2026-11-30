@@ -138,7 +138,7 @@ search-tickets [--start-date D] [--end-date D] [--queue Q]...  # Search tickets,
 dump-ticket <ticket_id> [additional_path_parts]  # Dump RT ticket information
 dump-rest [rest_path_parts]                      # Dump content from RT REST API URLs
 dump-url [url_path_parts]                        # Dump content from RT URLs
-open-ticket <ticket_id>...                       # Open tickets in the web UI
+open-ticket <ticket_id>...                       # Open tickets in the web UI (38613 or rt38613)
 
 # The write commands. All three take -n/--dry-run and -y/--yes.
 create-ticket FILE [--queue Q] [--subject S] [--requestor A]... [--cc A]...
