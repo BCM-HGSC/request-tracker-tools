@@ -35,6 +35,7 @@ from .writer import (
     ACTION_CORRESPOND,
     send,
     ticket_create_request,
+    ticket_resolve_request,
     ticket_transaction_request,
 )
 
@@ -430,6 +431,23 @@ def parse_transaction_arguments(action: str, program: str) -> Namespace:
     parser.add_argument(
         "--time-worked", metavar="MINUTES", help="Record time worked against the ticket"
     )
+    add_write_arguments(parser)
+    return parser.parse_args()
+
+
+def resolve_ticket_cli():
+    """Entry point for resolving an RT ticket, which mails the requestors."""
+    args = parse_resolve_ticket_arguments()
+    config_logging(args)
+    _run_write(ticket_resolve_request(args.ticket_id), args)
+
+
+def parse_resolve_ticket_arguments() -> Namespace:
+    """Parse command line arguments for resolve-ticket."""
+    parser = make_parser(
+        "Set an RT ticket's status to resolved. RT mails the requestors."
+    )
+    parser.add_argument("ticket_id", help="RT ticket ID")
     add_write_arguments(parser)
     return parser.parse_args()
 

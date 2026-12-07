@@ -1,7 +1,8 @@
-"""RT write operations: create a ticket, comment on one, reply to one.
+"""RT write operations: create a ticket, comment on, reply to, or resolve one.
 
-Every write is built before it is sent. `ticket_create_request()` and
-`ticket_transaction_request()` return a `WriteRequest` — the endpoint and the
+Every write is built before it is sent. `ticket_create_request()`,
+`ticket_transaction_request()`, and `ticket_resolve_request()` return a
+`WriteRequest` — the endpoint and the
 exact content block, and nothing else — which `send()` then posts. Splitting it
 that way is what makes `--dry-run` and the confirmation preview honest: they
 display the very object that would be sent, and neither needs a session, which
@@ -123,6 +124,27 @@ def ticket_transaction_request(
         # A Cc on a comment is still outbound mail, even though the requestors
         # are not on it.
         mails_requestors=correspond or bool(cc) or bool(bcc),
+    )
+
+
+def ticket_resolve_request(ticket_id: str) -> WriteRequest:
+    """Build the request that sets a ticket's status to resolved.
+
+    Posts to ticket/{id}/edit, which changes fields without adding a comment
+    or reply. Resolving still mails the requestors: RT's on-resolve scrip
+    sends "your request has been resolved", observed on rt38466.
+
+    Args:
+        ticket_id: The ticket to resolve
+
+    Returns:
+        The unsent WriteRequest
+    """
+    return WriteRequest(
+        parts=("ticket", ticket_id, "edit"),
+        content=build_content_block({"id": ticket_id, "Status": "resolved"}),
+        summary=f"resolve ticket {ticket_id}",
+        mails_requestors=True,
     )
 
 

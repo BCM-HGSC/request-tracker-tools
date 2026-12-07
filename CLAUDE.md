@@ -16,7 +16,7 @@ The codebase follows a standard Python package structure with src layout:
   - **`downloader.py`** - `TicketDownloader` class for comprehensive ticket data download and organization
   - **`parser.py`** - Centralized RT response parsing with dataclasses and filtering logic
   - **`transcript.py`** - Pure rendering of `ticket.md`, the chronological Markdown transcript
-  - **`writer.py`** - Builds and sends RT writes: `WriteRequest`, `ticket_create_request()`, `ticket_transaction_request()`, `send()`. Never touches a terminal.
+  - **`writer.py`** - Builds and sends RT writes: `WriteRequest`, `ticket_create_request()`, `ticket_transaction_request()`, `ticket_resolve_request()`, `send()`. Never touches a terminal.
   - **`console.py`** - Body resolution, preview rendering, and the confirmation rules for writes. Never talks to RT.
   - **`credentials.py`** - Password resolution across secret files and the macOS keychain, plus cookie file handling and permission enforcement
   - **`utils.py`** - Small shared helpers
@@ -140,10 +140,11 @@ dump-rest [rest_path_parts]                      # Dump content from RT REST API
 dump-url [url_path_parts]                        # Dump content from RT URLs
 open-ticket <ticket_id>...                       # Open tickets in the web UI (38613 or rt38613)
 
-# The write commands. All three take -n/--dry-run and -y/--yes.
+# The write commands. All four take -n/--dry-run and -y/--yes.
 create-ticket FILE [--queue Q] [--subject S] [--requestor A]... [--cc A]...
 comment-ticket <ticket_id> [-m TEXT | --body FILE] [--cc A]... [--time-worked N]
 reply-ticket <ticket_id>   [-m TEXT | --body FILE] [--cc A]... [--time-worked N]
+resolve-ticket <ticket_id>
 
 # Target directory resolution (in order of priority):
 # 1. --output-dir command-line option
@@ -309,8 +310,8 @@ Do not point `rt-analysis` at a pruned or lean tree while it still walks the tre
 
 ### Writing to RT
 
-Three commands, because RT's one `ticket/{id}/comment` endpoint does two very
-different things depending on its `Action` field:
+Four commands. Three exist because RT's one `ticket/{id}/comment` endpoint
+does two very different things depending on its `Action` field:
 
 - `create-ticket FILE` — POST `ticket/new`. `FILE` is the content block
   itself: `Queue:` (required), `Subject:`, `Requestor:`, `Owner:`, `CF-*:`,
@@ -322,12 +323,16 @@ different things depending on its `Action` field:
   moves a `new` ticket to `open`. A separate command rather than a flag on
   `comment-ticket`: who receives mail is too large a difference to hang on a
   flag that is one keystroke from absent.
+- `resolve-ticket ID` — POST `ticket/{id}/edit` with `Status: resolved` only.
+  Adds no comment or reply, but **mails the requestors** all the same: RT's
+  on-resolve scrip sends "your request has been resolved" (observed on
+  rt38466, 2026-12-07), so its preview carries the email warning.
 
 Body resolution for comment/reply, in order: `-m/--message`, `--body FILE`
 (`-` meaning stdin), piped stdin, then `$EDITOR` on a template whose `#` lines
 are stripped. An empty body aborts.
 
-Safety, on all three: `-n/--dry-run` prints the endpoint and the exact content
+Safety, on all four: `-n/--dry-run` prints the endpoint and the exact content
 block and sends nothing; an interactive run previews and prompts `y/N`; a
 non-interactive run **refuses** unless `-y/--yes` is given, since a prompt
 nobody can answer is not consent. The preview flags any write that generates
@@ -349,7 +354,8 @@ space, so a blank line inside a body must be a line holding exactly one space.
 the wholly empty line a human would write, keeping it as a paragraph break
 when a continuation follows and dropping it when a new field does.
 
-Attachments and `ticket/{id}/edit` are not implemented.
+Attachments are not implemented, and `ticket/{id}/edit` is used only to
+resolve.
 
 ## Important Implementation Details
 

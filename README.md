@@ -13,7 +13,7 @@ A Python package and command-line tool for interacting with RT (Request Tracker)
 - **SSL Certificate Verification**: Custom certificate support for secure RT server connections
 - **Flexible Logging**: Configurable log levels (quiet, normal, verbose) for debugging and production use
 - **Ticket Search**: `search-tickets` filters by creation date and queue and writes TSV, ready to pipe into `download-ticket`
-- **Writing to RT**: `create-ticket`, `comment-ticket`, and `reply-ticket` create tickets and add comments or replies, with a preview, a confirmation prompt, and `--dry-run`
+- **Writing to RT**: `create-ticket`, `comment-ticket`, `reply-ticket`, and `resolve-ticket` create tickets, add comments or replies, and resolve tickets, with a preview, a confirmation prompt, and `--dry-run`
 - **Command-line Interface**: Multiple CLI tools for accessing RT ticket data and attachments
 
 ## Installation
@@ -472,7 +472,15 @@ reply-ticket 37525 -m "See attached path list." --cc colleague@example.org
 reply-ticket 37525 --body reply.md --time-worked 30
 ```
 
-**Before anything is sent**, all three print what will be sent and ask:
+**`resolve-ticket`** - Sets the ticket's status to `resolved`, adding no
+comment or reply. **RT still mails the requestors**, telling them the request
+has been resolved:
+
+```bash
+resolve-ticket 37525
+```
+
+**Before anything is sent**, all four print what will be sent and ask:
 
 ```
 RT write: reply to ticket 37525

@@ -16,6 +16,7 @@ from rt_tools.writer import (
     ACTION_CORRESPOND,
     send,
     ticket_create_request,
+    ticket_resolve_request,
     ticket_transaction_request,
 )
 
@@ -91,6 +92,18 @@ def test_transaction_request_rejects_an_empty_body():
 def test_transaction_request_rejects_an_unknown_action():
     with pytest.raises(ValueError, match="comment or correspond"):
         ticket_transaction_request("37525", "resolve", "Text.")
+
+
+def test_resolve_request_edits_only_the_status():
+    request = ticket_resolve_request("38466")
+
+    assert request.parts == ("ticket", "38466", "edit")
+    assert request.content == "id: 38466\nStatus: resolved\n"
+
+
+def test_resolve_request_warns_that_rt_mails_the_requestors():
+    """RT's on-resolve scrip mails the requestors, observed on rt38466."""
+    assert ticket_resolve_request("38466").mails_requestors
 
 
 # Content block encoding
@@ -189,6 +202,14 @@ def test_comment_response_is_ok_without_an_id():
 
     assert result.ok
     assert result.ticket_id is None
+
+
+def test_edit_response_is_ok():
+    """What RT answered when rt38466 was resolved."""
+    result = parse_write_response(b"# Ticket 38466 updated.\n")
+
+    assert result.ok
+    assert result.message == "Ticket 38466 updated."
 
 
 def test_unrecognized_response_is_not_treated_as_success():
