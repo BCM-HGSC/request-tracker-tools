@@ -40,7 +40,7 @@ Content: Hi One,
                Hi Two,
          
                Please also share access of these files to the following member of
-               Claudia's lab"
+               Person Three's lab"
          
                Person Five
                user005@example.com
