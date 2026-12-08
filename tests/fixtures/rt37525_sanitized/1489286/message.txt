@@ -24,7 +24,7 @@ Content: Hi All,
          Person Four
          user004@example.com
          
-         Previous submission for this group can be found at RT# 36164
+         Previous submission for this group can be found at RT# 12345
          
          Please let me know if you need any additional information, thanks!
          

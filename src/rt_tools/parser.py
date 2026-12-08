@@ -198,8 +198,8 @@ def _parse_attachments(text: str) -> list[Attachment]:
     """Parse the indented lines of a history message's Attachments section.
 
     Scoped to that section deliberately. RT's Description line can carry the
-    same "N: text (text)" shape — a link entry reads "Member #39174: Help
-    deleting files (some detail) added by hale" — so scanning the whole
+    same "N: text (text)" shape — a link entry reads "Member #39174: Example
+    subject (some detail) added by user001" — so scanning the whole
     message picked up a ticket number as an attachment id, and the download
     then failed with a KeyError against the ticket's attachment index.
 

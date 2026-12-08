@@ -31,7 +31,7 @@ excel itself.
 Person Four
 user004@example.com
 
-Previous submission for this group can be found at RT# 36164
+Previous submission for this group can be found at RT# 12345
 
 Please let me know if you need any additional information, thanks!
 
@@ -171,7 +171,7 @@ Field: HasMember
 OldValue:
 NewValue: fsck.com-rt://hgsc.bcm.edu/ticket/39174
 Data:
-Description: Member #39174: Help deleting files (group exiting /data) added by user001
+Description: Member #39174: Example subject (some detail) added by user001
 Content: This transaction appears to have no content
 Creator: user001
 Created: 2026-05-08 21:46:46
@@ -248,7 +248,7 @@ def test_strip_quoted_reply_outlook_style():
         "From: Person One via RT <rt@hgsc.bcm.tmc.edu>\n"
         "Sent: Monday, September 8, 2025 1:06 PM\n"
         "To: Two, Person <user002@example.com>\n"
-        "Subject: RE: [MFTS #37719] Replace existing data\n\n"
+        "Subject: RE: [MFTS #37719] Example request\n\n"
         "Hi Two,\n\n"
         "Previous message content."
     )
@@ -286,7 +286,7 @@ def test_split_quoted_reply_keeps_an_outlook_thread():
         "I cc ed you on the e-mail with SRA.\n\n"
         "From: Person One via RT <rt@hgsc.bcm.tmc.edu>\n"
         "Sent: Monday, September 8, 2025 1:06 PM\n"
-        "Subject: RE: [MFTS #37719] Replace existing data\n\n"
+        "Subject: RE: [MFTS #37719] Example request\n\n"
         "Previous message content."
     )
 
