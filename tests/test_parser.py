@@ -171,9 +171,9 @@ Field: HasMember
 OldValue:
 NewValue: fsck.com-rt://hgsc.bcm.edu/ticket/39174
 Data:
-Description: Member #39174: Help deleting files (group exiting /stornext) added by hale
+Description: Member #39174: Help deleting files (group exiting /data) added by user001
 Content: This transaction appears to have no content
-Creator: hale
+Creator: user001
 Created: 2026-05-08 21:46:46
 Attachments:
 
@@ -241,19 +241,19 @@ def test_strip_quoted_reply_leading_quote():
 
 def test_strip_quoted_reply_outlook_style():
     content = (
-        "Hi Evette,\n\n"
+        "Hi One,\n\n"
         "I cc ed you on the e-mail with SRA.\n\n"
         "Thank you\n\n"
-        "Ravi\n\n"
-        "From: Evette Skinner via RT <rt@hgsc.bcm.tmc.edu>\n"
+        "Two\n\n"
+        "From: Person One via RT <rt@hgsc.bcm.tmc.edu>\n"
         "Sent: Monday, September 8, 2025 1:06 PM\n"
-        "To: Raveendran, Muthuswamy <raveendr@bcm.edu>\n"
+        "To: Two, Person <user002@example.com>\n"
         "Subject: RE: [MFTS #37719] Replace existing data\n\n"
-        "Hi Ravi,\n\n"
+        "Hi Two,\n\n"
         "Previous message content."
     )
     assert strip_quoted_reply(content) == (
-        "Hi Evette,\n\nI cc ed you on the e-mail with SRA.\n\nThank you\n\nRavi"
+        "Hi One,\n\nI cc ed you on the e-mail with SRA.\n\nThank you\n\nTwo"
     )
 
 
@@ -282,9 +282,9 @@ def test_split_quoted_reply_drops_rt_quoting_itself():
 def test_split_quoted_reply_keeps_an_outlook_thread():
     """A forwarded Outlook thread has no RT entry, so it is the only record."""
     content = (
-        "Hi Evette,\n\n"
+        "Hi One,\n\n"
         "I cc ed you on the e-mail with SRA.\n\n"
-        "From: Evette Skinner via RT <rt@hgsc.bcm.tmc.edu>\n"
+        "From: Person One via RT <rt@hgsc.bcm.tmc.edu>\n"
         "Sent: Monday, September 8, 2025 1:06 PM\n"
         "Subject: RE: [MFTS #37719] Replace existing data\n\n"
         "Previous message content."
@@ -292,9 +292,9 @@ def test_split_quoted_reply_keeps_an_outlook_thread():
 
     body, quotes = split_quoted_reply(content)
 
-    assert body == "Hi Evette,\n\nI cc ed you on the e-mail with SRA."
+    assert body == "Hi One,\n\nI cc ed you on the e-mail with SRA."
     assert len(quotes) == 1
-    assert quotes[0].startswith("From: Evette Skinner via RT")
+    assert quotes[0].startswith("From: Person One via RT")
     assert quotes[0].endswith("Previous message content.")
 
 
