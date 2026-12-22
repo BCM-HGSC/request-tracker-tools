@@ -472,6 +472,12 @@ Optional fields include `Cc`, `AdminCc`, `Owner`, `Status`, `Priority`,
 `Starts`, `Due`, and `CF-{Name}` for custom fields. Omitting `Owner` leaves
 assignment to RT, which is the ordinary case.
 
+With no `Requestor` in the file and no `--requestor`, the requestor defaults
+to your own address from your RT user record. RT records the authenticated
+user as Creator but not as Requestor, so without this the replies would reach
+nobody. The lookup happens even for `--dry-run`, so the preview shows the
+`Requestor` RT will record; it is the one case where a dry run talks to RT.
+
 **`comment-ticket`** - Adds an internal comment. Mails nobody:
 
 ```bash

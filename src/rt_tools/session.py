@@ -13,7 +13,12 @@ from typing import BinaryIO
 from requests import RequestException, Response, Session
 
 from .credentials import fetch_password, load_cookies, save_cookies
-from .parser import is_csrf_interstitial, parse_queue_names, parse_ticket_status
+from .parser import (
+    is_csrf_interstitial,
+    parse_queue_names,
+    parse_ticket_status,
+    parse_user_email,
+)
 from .server import RTServer, resolve_server
 
 logger = logging.getLogger(__name__)
@@ -142,14 +147,14 @@ class RTSession(Session):
             cookie_file = self.server.cookie_file
         self.cookies: cookiejar.CookieJar = load_cookies(cookie_file)
         self.password_file = password_file
+        self.user: str = getuser()
 
     def authenticate(self) -> None:
         """Authenticate with RT if not already authenticated."""
         if self.check_authorized():
             return
-        user = getuser()
-        password = fetch_password(user, self.password_file)
-        self.fetch_and_save_auth_cookie(user, password)
+        password = fetch_password(self.user, self.password_file)
+        self.fetch_and_save_auth_cookie(self.user, password)
 
     def check_authorized(self) -> bool:
         """Check if the session is already authorized."""
@@ -336,6 +341,29 @@ def fetch_queue_names(session: RTSession) -> list[str]:
     if not response.is_ok:
         raise RTResponseError(f"Queue listing failed: {response.status_text}")
     return parse_queue_names(response.payload)
+
+
+def fetch_user_email(session: RTSession, user: str) -> str:
+    """Fetch a user's email address from their RT user record.
+
+    Args:
+        session: Authenticated RTSession to use for the request
+        user: RT login name
+
+    Returns:
+        The user's EmailAddress
+
+    Raises:
+        RTResponseError: if RT returns a non-OK response, has no such user,
+            or the user has no address
+    """
+    response = session.fetch_rest("user", user)
+    if not response.is_ok:
+        raise RTResponseError(f"User lookup failed: {response.status_text}")
+    address = parse_user_email(response.payload)
+    if not address:
+        raise RTResponseError(f"RT has no user {user!r} or no email address for them")
+    return address
 
 
 def get_ticket_statuses(ticket_ids: list[str], session: RTSession) -> dict[str, str]:

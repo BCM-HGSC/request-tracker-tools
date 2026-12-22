@@ -35,8 +35,9 @@ The codebase follows a standard Python package structure with src layout:
 - Authentication status checking via RT API responses
 - `fetch_rest()` for plain path GETs; `fetch_rest_params()` for GETs with query
   parameters, which also sends a same-origin `Referer` to satisfy RT's CSRF guard
-- `search_tickets()` and `fetch_queue_names()` module-level helpers wrapping the
-  `search/ticket` and `search/queue` endpoints
+- `search_tickets()`, `fetch_queue_names()`, and `fetch_user_email()`
+  module-level helpers wrapping the `search/ticket`, `search/queue`, and
+  `user/{login}` endpoints
 
 **TicketDownloader Class**: Handles comprehensive ticket data retrieval:
 - Downloads ticket metadata, complete history, and all attachments
@@ -64,6 +65,7 @@ The codebase follows a standard Python package structure with src layout:
   `parse_search_results()`, handling `--`-separated blocks, indented continuation
   lines, and the `No matching results.` payload
 - Parses `search/queue` responses into queue names via `parse_queue_names()`
+- Parses `user/{login}` responses into the address via `parse_user_email()`
 - Filters outgoing emails during history parsing
 - Uses string-based dataclasses to match RT API format
 - Handles multi-line content and attachment extraction
@@ -344,6 +346,11 @@ does two very different things depending on its `Action` field:
   and the body as `Text:`. `--queue`, `--subject`, `--requestor` and `--cc`
   override individual fields without replacing the file, so the file stays the
   record of what was sent.
+  With no Requestor from either, it defaults to the sender's `EmailAddress`
+  from `user/{login}` (`fetch_user_email()` in `session.py`), because RT records the
+  authenticated user as Creator but not Requestor (issue #30). That lookup
+  runs even under `-n`, so the dry run shows the Requestor RT will record; it
+  is the only dry run that authenticates. The session is reused for the send.
 - `comment-ticket ID` — `Action: comment`. Internal; mails nobody.
 - `reply-ticket ID` — `Action: correspond`. **Mails the requestors**, and
   moves a `new` ticket to `open`. A separate command rather than a flag on

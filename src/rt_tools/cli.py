@@ -31,10 +31,17 @@ from .server import (
     RTServer,
     resolve_server,
 )
-from .session import RTSession, fetch_queue_names, search_tickets
+from .session import (
+    RTResponseError,
+    RTSession,
+    fetch_queue_names,
+    fetch_user_email,
+    search_tickets,
+)
 from .writer import (
     ACTION_COMMENT,
     ACTION_CORRESPOND,
+    has_requestor,
     send,
     ticket_create_request,
     ticket_resolve_request,
@@ -339,7 +346,22 @@ def create_ticket_cli():
         request = ticket_create_request(fields)
     except (OSError, ValueError) as e:
         raise SystemExit(f"create-ticket: {e}") from e
-    _run_write(request, args)
+    if has_requestor(fields):
+        _run_write(request, args)
+        return
+    # No Requestor: default it to the sender, which takes a lookup in RT even
+    # for --dry-run, so the preview shows what RT will record.
+    with open_session(args) as session:
+        try:
+            address = fetch_user_email(session, session.user)
+        except RTResponseError as e:
+            raise SystemExit(
+                f"create-ticket: no Requestor given and none to default to: {e}. "
+                "Pass --requestor."
+            ) from e
+        logging.info("No Requestor given; defaulting to %s", address)
+        request = ticket_create_request(fields, default_requestor=address)
+        _run_write(request, args, session)
 
 
 def parse_create_ticket_arguments() -> Namespace:
@@ -357,7 +379,9 @@ def parse_create_ticket_arguments() -> Namespace:
         "--requestor",
         action="append",
         metavar="ADDRESS",
-        help="Override the Requestor field; repeatable",
+        help="Override the Requestor field; repeatable. With no Requestor "
+        "in FILE either, defaults to your own RT address, looked up in RT "
+        "even for --dry-run.",
     )
     parser.add_argument(
         "--cc", action="append", metavar="ADDRESS", help="Override Cc; repeatable"
@@ -477,8 +501,11 @@ def apply_field_overrides(fields: dict[str, str], args: Namespace) -> dict[str, 
     return fields | {k: v for k, v in overrides.items() if v is not None}
 
 
-def _run_write(request, args) -> None:
-    """Preview, confirm, and send a write, or explain why nothing was sent."""
+def _run_write(request, args, session: RTSession | None = None) -> None:
+    """Preview, confirm, and send a write, or explain why nothing was sent.
+
+    Opens its own session unless handed one already authenticated.
+    """
     if args.dry_run:
         print(render_preview(request))
         return
@@ -487,7 +514,10 @@ def _run_write(request, args) -> None:
             raise SystemExit("aborted; nothing sent")
     except NeedsExplicitYes as e:
         raise SystemExit(str(e)) from e
-    with open_session(args) as session:
+    if session is None:
+        with open_session(args) as session:
+            result = send(session, request)
+    else:
         result = send(session, request)
     if not result.ok:
         raise SystemExit(f"RT rejected the write: {result.message}")

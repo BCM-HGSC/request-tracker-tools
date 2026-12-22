@@ -400,6 +400,21 @@ def parse_ticket_metadata(payload: bytes) -> TicketMetadata:
     )
 
 
+def parse_user_email(payload: bytes) -> str | None:
+    """Parse a user/{name} REST response payload into the EmailAddress field.
+
+    Args:
+        payload: Raw payload bytes from RTResponseData (RT header already stripped)
+
+    Returns:
+        The address, or None when RT reported no user or the user has none
+    """
+    fields = _parse_field_block(payload.decode("utf-8", errors="replace"))
+    if not fields.get("id", "").startswith("user/"):
+        return None
+    return fields.get("emailaddress") or None
+
+
 def _split_addresses(value: str) -> list[str]:
     """Split an RT address field on commas and continuation newlines."""
     return [
