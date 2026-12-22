@@ -31,14 +31,6 @@ and stop settled findings from coming back.
 
 - Documenting that a credential (password or cookie) goes to a host other
   than the one it belongs to does not make it acceptable; report it as an
-  error. Decided 2026-12-22 after round 1 of this branch's review passed
-  over the password being sent to a non-default `--rt-url` host because
-  the README described it.
-
-## Branch: rt-url-and-default-requestor
-
-Rules for this branch's subject only. Prune before the branch merges.
-
-### Scope
-
-### Settled
+  error. Decided 2026-12-22 after a review of PR #32 passed over the
+  password being sent to a non-default `--rt-url` host because the
+  README described it.
