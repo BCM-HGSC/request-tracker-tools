@@ -118,9 +118,20 @@ resolves in this order:
 3. **`rt_url`** in `~/.config/rt-tools/config.toml`
 4. `https://rt.hgsc.bcm.edu`
 
-The server's certificate is checked against **`$RT_CA_BUNDLE`** or `ca_bundle`
-in the same config file if either is set. Otherwise the bundled certificate is
-used for the default host and the system trust store for any other.
+The CA bundle that verifies the server's certificate resolves the same way:
+
+1. **`--ca-bundle PATH`** command-line option
+2. **`$RT_CA_BUNDLE`** environment variable
+3. **`ca_bundle`** in `~/.config/rt-tools/config.toml`
+4. the bundled certificate for the default host, else the system trust store
+
+```bash
+# One command against a test server with its own CA
+dump-rest --rt-url https://rt-test.example.org --ca-bundle ~/certs/rt-test.pem
+```
+
+`open-ticket` takes `--rt-url` but not `--ca-bundle`: the browser checks the
+certificate itself.
 
 ```toml
 # ~/.config/rt-tools/config.toml

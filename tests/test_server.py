@@ -112,6 +112,46 @@ def test_ca_bundle_from_config(config_file, ca_bundle):
     assert resolve_server().verify == str(ca_bundle)
 
 
+def test_ca_bundle_argument_beats_environment_and_config(
+    monkeypatch, config_file, ca_bundle, tmp_path
+):
+    other = tmp_path / "other.pem"
+    other.write_text("-----BEGIN CERTIFICATE-----\n")
+    monkeypatch.setenv(CA_BUNDLE_ENV_VAR, str(other))
+    config_file.write_text(f'ca_bundle = "{other}"\n')
+
+    assert resolve_server(OTHER_URL, str(ca_bundle)).verify == str(ca_bundle)
+
+
+def test_ca_bundle_argument_overrides_bundled_pem_on_default_host(ca_bundle):
+    assert resolve_server(None, str(ca_bundle)).verify == str(ca_bundle)
+
+
+def test_environment_ca_bundle_beats_config(monkeypatch, config_file, ca_bundle):
+    config_file.write_text('ca_bundle = "/nonexistent/config.pem"\n')
+    monkeypatch.setenv(CA_BUNDLE_ENV_VAR, str(ca_bundle))
+
+    assert resolve_server().verify == str(ca_bundle)
+
+
+def test_ca_bundle_flag_reaches_the_server(monkeypatch, ca_bundle):
+    monkeypatch.setattr(
+        "sys.argv", ["dump-rest", "--rt-url", OTHER_URL, "--ca-bundle", str(ca_bundle)]
+    )
+
+    resolved = cli.server_from_args(cli.parse_dump_rest_arguments())
+
+    assert resolved == RTServer(OTHER_URL, str(ca_bundle))
+
+
+def test_missing_ca_bundle_argument_exits_cleanly(monkeypatch, tmp_path):
+    absent = tmp_path / "absent.pem"
+    monkeypatch.setattr("sys.argv", ["dump-rest", "--ca-bundle", str(absent)])
+
+    with pytest.raises(SystemExit, match="CA bundle not found"):
+        cli.server_from_args(cli.parse_dump_rest_arguments())
+
+
 def test_missing_ca_bundle_is_an_error(monkeypatch, tmp_path):
     monkeypatch.setenv(CA_BUNDLE_ENV_VAR, str(tmp_path / "absent.pem"))
 

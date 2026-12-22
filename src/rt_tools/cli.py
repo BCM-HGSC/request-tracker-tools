@@ -657,6 +657,7 @@ def add_common_arguments(parser: ArgumentParser) -> None:
         f"{SECRET_FILE_MODE:o} or 400).",
     )
     add_rt_url_argument(parser)
+    add_ca_bundle_argument(parser)
 
 
 def add_rt_url_argument(parser: ArgumentParser) -> None:
@@ -666,10 +667,19 @@ def add_rt_url_argument(parser: ArgumentParser) -> None:
         metavar="URL",
         help="RT server base URL. Resolution order: 1. --rt-url "
         f"2. ${RT_URL_ENV_VAR} 3. rt_url in {CONFIG_FILE} "
-        "4. https://rt.hgsc.bcm.edu. "
-        f"Its certificate is checked against ${CA_BUNDLE_ENV_VAR} or "
-        "ca_bundle in the same file if set, else the bundled certificate "
-        "for the default host or the system trust store for any other.",
+        "4. https://rt.hgsc.bcm.edu.",
+    )
+
+
+def add_ca_bundle_argument(parser: ArgumentParser) -> None:
+    """Add --ca-bundle, which selects how the server's certificate is checked."""
+    parser.add_argument(
+        "--ca-bundle",
+        metavar="PATH",
+        help="CA bundle to verify the RT server's certificate. Resolution "
+        f"order: 1. --ca-bundle 2. ${CA_BUNDLE_ENV_VAR} 3. ca_bundle in "
+        f"{CONFIG_FILE} 4. the bundled certificate for the default host, "
+        "else the system trust store.",
     )
 
 
@@ -683,9 +693,12 @@ def open_session(args: Namespace) -> RTSession:
 
 
 def server_from_args(args: Namespace) -> RTServer:
-    """Resolve the RT server, turning a bad setting into a clean exit."""
+    """Resolve the RT server, turning a bad setting into a clean exit.
+
+    open-ticket has no --ca-bundle: the browser does its own verifying.
+    """
     try:
-        return resolve_server(args.rt_url)
+        return resolve_server(args.rt_url, getattr(args, "ca_bundle", None))
     except ValueError as e:
         raise SystemExit(f"{Path(sys.argv[0]).name}: {e}") from e
 

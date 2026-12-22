@@ -9,10 +9,11 @@ The base URL resolves in this order:
 
 The CA bundle used to verify it resolves in this order:
 
-1. ``$RT_CA_BUNDLE``
-2. ``ca_bundle`` in the same config file
-3. the certificate bundled with this package, for the default host only
-4. the system trust store
+1. ``--ca-bundle``
+2. ``$RT_CA_BUNDLE``
+3. ``ca_bundle`` in the same config file
+4. the certificate bundled with this package, for the default host only,
+   else the system trust store
 
 The bundled file holds the CA chain that issues rt.hgsc.bcm.edu's
 certificate (SSL.com OV TLS Issuing RSA CA 1 and its root), not the server
@@ -109,11 +110,12 @@ class RTServer:
         return f"{self.base_url}/Ticket/Display.html?id={ticket_id}"
 
 
-def resolve_server(rt_url: str | None = None) -> RTServer:
-    """Resolve the RT server from the argument, environment, and config file.
+def resolve_server(rt_url: str | None = None, ca_bundle: str | None = None) -> RTServer:
+    """Resolve the RT server from the arguments, environment, and config file.
 
     Args:
         rt_url: Value of --rt-url, if given
+        ca_bundle: Value of --ca-bundle, if given
 
     Returns:
         The RTServer to use
@@ -129,7 +131,9 @@ def resolve_server(rt_url: str | None = None) -> RTServer:
         or config.get("rt_url")
         or DEFAULT_RT_URL
     )
-    ca_bundle = os.environ.get(CA_BUNDLE_ENV_VAR) or config.get("ca_bundle")
+    ca_bundle = (
+        ca_bundle or os.environ.get(CA_BUNDLE_ENV_VAR) or config.get("ca_bundle")
+    )
     if ca_bundle:
         path = Path(ca_bundle).expanduser()
         if not path.is_file():
