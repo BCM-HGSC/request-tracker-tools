@@ -32,7 +32,8 @@ The codebase follows a standard Python package structure with src layout:
 - Holds an `RTServer` as `session.server`; every URL, the login POST, and the
   CSRF `Referer` derive from it. There are no module-level URL constants.
 - SSL verification per `RTServer.verify`: the bundled certificate for the
-  default host, `$RT_CA_BUNDLE`/config for any, else the system trust store
+  default host, `--ca-bundle`/`$RT_CA_BUNDLE`/config for any, else the
+  system trust store
 - Cookie persistence using Mozilla cookie jar format
 - Authentication status checking via RT API responses
 - `fetch_rest()` for plain path GETs; `fetch_rest_params()` for GETs with query
@@ -137,9 +138,9 @@ python -m build
 
 ### Running the CLI
 ```bash
-# The commands that talk to the REST API accept --password-file FILE and
-# --rt-url URL in addition to -v/-q. open-ticket takes only --rt-url: it
-# opens a browser and never authenticates.
+# The commands that talk to the REST API accept --password-file FILE,
+# --rt-url URL and --ca-bundle PATH in addition to -v/-q. open-ticket takes
+# only --rt-url: it opens a browser and never authenticates.
 
 # Available console scripts:
 download-ticket <ticket_id> [--output-dir DIR | --into DIR] [--transcript] [--prune] [-l/--lean] [-c/--clean]  # Download complete RT ticket data
@@ -212,8 +213,9 @@ rather than the leaf survives renewals.
 
 The URL is normalized (lowercased host, trailing slashes dropped) so spellings
 of the default still count as the default. The CA bundle comes from
-`$RT_CA_BUNDLE`, then `ca_bundle` in the same file; failing both, the bundled
-PEM for the default host only, else `verify=True` (system trust store).
+`--ca-bundle PATH`, then `$RT_CA_BUNDLE`, then `ca_bundle` in the same file;
+failing all three, the bundled PEM for the default host only, else
+`verify=True` (system trust store).
 
 The default host keeps `~/.secrets/rt-tools/cookies.txt`; any other host uses
 `cookies-{host}.txt` beside it, so one server's session cookie is never sent to

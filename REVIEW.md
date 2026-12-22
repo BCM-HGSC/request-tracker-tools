@@ -26,6 +26,13 @@ and stop settled findings from coming back.
   RT deployment to serve.
 - OUT OF SCOPE: Windows and other non-Unix platforms. **Why:** the tools
   run on macOS and Linux only.
+- OUT OF SCOPE: what counts as a usable CA bundle, from any source
+  (directories of hashed certs, invalid or empty PEM, a chain that does
+  not match the server). **Why:** a bad bundle fails at the TLS
+  handshake with a clear enough error.
+- OUT OF SCOPE: CA bundle path handling beyond the `~` expansion
+  already done (relative paths, `$VAR`, symlinks). **Why:** not a real
+  use.
 
 ## Settled
 
