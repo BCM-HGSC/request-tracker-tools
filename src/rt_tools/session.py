@@ -5,7 +5,6 @@ import logging
 import os
 from dataclasses import dataclass
 from getpass import getuser
-from importlib.resources import files
 from pprint import pprint as pp
 from re import IGNORECASE, match
 from sys import exit, stdout
@@ -13,14 +12,16 @@ from typing import BinaryIO
 
 from requests import RequestException, Response, Session
 
-from .credentials import DEFAULT_COOKIE_FILE, fetch_password, load_cookies, save_cookies
-from .parser import is_csrf_interstitial, parse_queue_names, parse_ticket_status
+from .credentials import fetch_password, load_cookies, save_cookies
+from .parser import (
+    is_csrf_interstitial,
+    parse_queue_names,
+    parse_ticket_status,
+    parse_user_email,
+)
+from .server import RTServer, resolve_server
 
 logger = logging.getLogger(__name__)
-
-BASE_URL = "https://rt.hgsc.bcm.edu"
-REST_URL = f"{BASE_URL}/REST/1.0"
-CERT_FILENAME = "rt.hgsc.bcm.edu.pem"
 
 
 @dataclass
@@ -127,27 +128,39 @@ class RTSession(Session):
 
     def __init__(
         self,
-        cookie_file: str | os.PathLike = DEFAULT_COOKIE_FILE,
+        cookie_file: str | os.PathLike | None = None,
         password_file: str | os.PathLike | None = None,
+        server: RTServer | None = None,
     ):
+        """Open a session against an RT server.
+
+        Args:
+            cookie_file: Cookie jar path; defaults to the server's own file
+            password_file: Value of --password-file, if given
+            server: The RT server; resolved from $RT_URL, the config file,
+                or the default when None
+        """
         super().__init__()
-        # Load SSL certificate from package data
-        cert_path = files("rt_tools") / CERT_FILENAME
-        self.verify: str = str(cert_path)
+        self.server: RTServer = server if server is not None else resolve_server()
+        self.verify: str | bool = self.server.verify
+        if cookie_file is None:
+            cookie_file = self.server.cookie_file
         self.cookies: cookiejar.CookieJar = load_cookies(cookie_file)
         self.password_file = password_file
+        self.user: str = getuser()
 
     def authenticate(self) -> None:
         """Authenticate with RT if not already authenticated."""
         if self.check_authorized():
             return
-        user = getuser()
-        password = fetch_password(user, self.password_file)
-        self.fetch_and_save_auth_cookie(user, password)
+        password = fetch_password(
+            self.user, self.password_file, self.server.password_file
+        )
+        self.fetch_and_save_auth_cookie(self.user, password)
 
     def check_authorized(self) -> bool:
         """Check if the session is already authorized."""
-        response = self.get(REST_URL)
+        response = self.get(self.server.rest_base)
         response.raise_for_status()
         m = match(r"rt/[.0-9]+\s+200\sok", response.text, IGNORECASE)
         if not m:
@@ -158,7 +171,7 @@ class RTSession(Session):
     def fetch_and_save_auth_cookie(self, user: str, password: str) -> None:
         """Fetch authentication cookie and save it."""
         form_data = {"user": user, "pass": password}
-        self.rt_post(BASE_URL, data=form_data)
+        self.rt_post(self.server.base_url, data=form_data)
         save_cookies(self.cookies)
 
     def rt_post(self, url: str, verbose=False, **kwargs) -> None:
@@ -201,9 +214,9 @@ class RTSession(Session):
             RTResponseError: If the response is RT's CSRF interstitial, or is
                 otherwise not in RT's response format
         """
-        url = RTSession.rest_url(*parts)
+        url = self.server.rest_url(*parts)
         response = self.post(
-            url, data={"content": content}, headers={"Referer": f"{BASE_URL}/"}
+            url, data={"content": content}, headers={"Referer": self.server.referer}
         )
         log_response(response)
         if is_csrf_interstitial(response.content):
@@ -217,7 +230,7 @@ class RTSession(Session):
 
     def logout(self) -> None:
         """Logout from RT and clear cookies."""
-        response = self.get(f"{REST_URL}/logout")
+        response = self.get(self.server.rest_url("logout"))
         dump_response(response)
         self.cookies.clear()
         save_cookies(self.cookies)
@@ -242,7 +255,7 @@ class RTSession(Session):
 
     def fetch_rest(self, *parts: str) -> RTResponseData:
         """GET a REST URL and return the parsed result."""
-        url = RTSession.rest_url(*parts)
+        url = self.server.rest_url(*parts)
         response = self.get(url)
         log_response(response)
         result = parse_rt_response(response)
@@ -261,8 +274,10 @@ class RTSession(Session):
             *parts: Parts of the REST URL path.
             params: Query parameters; requests handles the URL encoding.
         """
-        url = RTSession.rest_url(*parts)
-        response = self.get(url, params=params, headers={"Referer": f"{BASE_URL}/"})
+        url = self.server.rest_url(*parts)
+        response = self.get(
+            url, params=params, headers={"Referer": self.server.referer}
+        )
         log_response(response)
         result = parse_rt_response(response)
         return result
@@ -280,10 +295,9 @@ class RTSession(Session):
         else:
             print("No cookies received")
 
-    @staticmethod
-    def rest_url(*parts) -> str:
-        """Generate a REST 1.0 URL using any supplied parts."""
-        return "/".join([REST_URL] + list(parts))
+    def rest_url(self, *parts: str) -> str:
+        """Generate a REST 1.0 URL on this session's server."""
+        return self.server.rest_url(*parts)
 
 
 def search_tickets(
@@ -329,6 +343,29 @@ def fetch_queue_names(session: RTSession) -> list[str]:
     if not response.is_ok:
         raise RTResponseError(f"Queue listing failed: {response.status_text}")
     return parse_queue_names(response.payload)
+
+
+def fetch_user_email(session: RTSession, user: str) -> str:
+    """Fetch a user's email address from their RT user record.
+
+    Args:
+        session: Authenticated RTSession to use for the request
+        user: RT login name
+
+    Returns:
+        The user's EmailAddress
+
+    Raises:
+        RTResponseError: if RT returns a non-OK response, has no such user,
+            or the user has no address
+    """
+    response = session.fetch_rest("user", user)
+    if not response.is_ok:
+        raise RTResponseError(f"User lookup failed: {response.status_text}")
+    address = parse_user_email(response.payload)
+    if not address:
+        raise RTResponseError(f"RT has no user {user!r} or no email address for them")
+    return address
 
 
 def get_ticket_statuses(ticket_ids: list[str], session: RTSession) -> dict[str, str]:

@@ -42,13 +42,18 @@ class WriteRequest:
     mails_requestors: bool = False
 
 
-def ticket_create_request(fields: dict[str, str]) -> WriteRequest:
+def ticket_create_request(
+    fields: dict[str, str], default_requestor: str | None = None
+) -> WriteRequest:
     """Build the request that creates a ticket.
 
     Args:
         fields: RT fields for the new ticket — Queue, Subject, Requestor, Text,
             CF-*, and so on. Typically parser.parse_content_block() of a file,
             with any command-line overrides already applied.
+        default_requestor: Requestor to use when fields gives none. RT records
+            the authenticated user as Creator but not as Requestor, so without
+            one the person who opened the ticket never sees the replies.
 
     Returns:
         The unsent WriteRequest
@@ -60,15 +65,31 @@ def ticket_create_request(fields: dict[str, str]) -> WriteRequest:
     """
     if not fields.get("Queue"):
         raise ValueError("Queue is required to create a ticket")
+    fields = dict(fields)
+    if not has_requestor(fields) and default_requestor:
+        fields["Requestor"] = default_requestor
     # RT wants the id pseudo-field first, naming the endpoint rather than a
-    # ticket. Rebuilt rather than mutated so the caller's dict is left alone.
-    content = build_content_block({"id": "ticket/new"} | dict(fields))
+    # ticket. Copied above rather than mutated so the caller's dict is left
+    # alone.
+    content = build_content_block({"id": "ticket/new"} | fields)
     subject = fields.get("Subject", "(no subject)")
     return WriteRequest(
         parts=("ticket", "new"),
         content=content,
         summary=f"create ticket in queue {fields['Queue']}: {subject}",
         mails_requestors=True,
+    )
+
+
+def has_requestor(fields: dict[str, str]) -> bool:
+    """Whether fields name a Requestor, in any case or as RT's "Requestors".
+
+    RT reads field names case-insensitively, so an exact-case test would add
+    a second Requestor beside one the file already gives.
+    """
+    return any(
+        key.lower() in ("requestor", "requestors") and value.strip()
+        for key, value in fields.items()
     )
 
 

@@ -10,7 +10,8 @@ from rt_tools.parser import (
     parse_content_block,
     parse_write_response,
 )
-from rt_tools.session import BASE_URL, RTResponseData, RTResponseError, RTSession
+from rt_tools.server import DEFAULT_RT_URL, RTServer
+from rt_tools.session import RTResponseData, RTResponseError, RTSession
 from rt_tools.writer import (
     ACTION_COMMENT,
     ACTION_CORRESPOND,
@@ -225,6 +226,7 @@ def test_unrecognized_response_is_not_treated_as_success():
 
 def test_post_rest_sends_the_content_block_and_a_referer():
     session = MagicMock()
+    session.server = RTServer(DEFAULT_RT_URL)
     session.post.return_value = _raw_response(
         b"RT/4.4.3 200 Ok\n\n# Ticket 775 created.\n",
         "https://rt.hgsc.bcm.edu/REST/1.0/ticket/new",
@@ -236,12 +238,13 @@ def test_post_rest_sends_the_content_block_and_a_referer():
     (url,) = session.post.call_args.args
     assert url == "https://rt.hgsc.bcm.edu/REST/1.0/ticket/new"
     assert session.post.call_args.kwargs["data"] == {"content": "id: ticket/new\n"}
-    assert session.post.call_args.kwargs["headers"] == {"Referer": f"{BASE_URL}/"}
+    assert session.post.call_args.kwargs["headers"] == {"Referer": f"{DEFAULT_RT_URL}/"}
 
 
 def test_post_rest_names_the_csrf_rejection_for_what_it_is():
     """RT serves this with HTTP 200, so only the body gives the cause away."""
     session = MagicMock()
+    session.server = RTServer(DEFAULT_RT_URL)
     session.post.return_value = _raw_response(
         CSRF_INTERSTITIAL, "https://rt.hgsc.bcm.edu/REST/1.0/ticket/39943/comment"
     )

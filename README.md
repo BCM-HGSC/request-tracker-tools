@@ -107,6 +107,34 @@ can be deleted.
 
 **Note**: The SSL certificate for RT server verification is bundled with the package and requires no manual setup.
 
+### RT server
+
+Every command talks to `https://rt.hgsc.bcm.edu` unless told otherwise. To
+point the tools at another RT instance, for example a test server, the base URL
+resolves in this order:
+
+1. **`--rt-url URL`** command-line option
+2. **`$RT_URL`** environment variable
+3. **`rt_url`** in `~/.config/rt-tools/config.toml`
+4. `https://rt.hgsc.bcm.edu`
+
+The server's certificate is checked against **`$RT_CA_BUNDLE`** or `ca_bundle`
+in the same config file if either is set. Otherwise the bundled certificate is
+used for the default host and the system trust store for any other.
+
+```toml
+# ~/.config/rt-tools/config.toml
+rt_url = "https://rt-test.example.org"
+ca_bundle = "~/certs/rt-test.pem"
+```
+
+Each non-default host keeps its session cookie in its own file,
+`~/.secrets/rt-tools/cookies-{host}.txt`, so no server is offered another's
+cookie. The password is per-host too: for a non-default host, steps 2–4 of the
+password resolution above are replaced by `~/.secrets/rt-tools/password-{host}`
+(mode 600), so your normal RT password is never sent to another server.
+`$RT_PASSWORD_FILE` is ignored there; `--password-file` still applies.
+
 ## Usage
 
 ### Command Line Interface
@@ -446,6 +474,12 @@ Optional fields include `Cc`, `AdminCc`, `Owner`, `Status`, `Priority`,
 `Starts`, `Due`, and `CF-{Name}` for custom fields. Omitting `Owner` leaves
 assignment to RT, which is the ordinary case.
 
+With no `Requestor` in the file and no `--requestor`, the requestor defaults
+to your own address from your RT user record. RT records the authenticated
+user as Creator but not as Requestor, so without this the replies would reach
+nobody. The lookup happens even for `--dry-run`, so the preview shows the
+`Requestor` RT will record; it is the one case where a dry run talks to RT.
+
 **`comment-ticket`** - Adds an internal comment. Mails nobody:
 
 ```bash
@@ -516,7 +550,7 @@ with RTSession() as session:
     # {"37525": "open", "37526": "resolved"}
 
     # Access ticket data programmatically
-    response = session.get("https://rt.hgsc.bcm.edu/REST/1.0/ticket/37525")
+    response = session.get(session.server.rest_url("ticket", "37525"))
     print(response.text)
 ```
 
@@ -536,7 +570,8 @@ returns a dict mapping each ticket ID to `"open"` (new/open/stalled), `"resolved
 
 ### Authentication Flow
 
-1. Loads existing cookies from `~/.secrets/rt-tools/cookies.txt` if available
+1. Loads existing cookies from `~/.secrets/rt-tools/cookies.txt` (or the
+   server's own cookie file for a non-default host) if available
 2. Checks authorization status by parsing RT server responses
 3. If unauthorized, resolves the password from a secret file or the macOS keychain
 4. Performs authentication POST request and saves new cookies mode 600
@@ -544,9 +579,9 @@ returns a dict mapping each ticket ID to `"open"` (new/open/stalled), `"resolved
 
 ### URL Construction
 
-RT URLs are constructed as: `BASE_URL/ticket/{id}/{path_components...}`
+RT URLs are constructed as: `{base_url}/REST/1.0/ticket/{id}/{path_components...}`
 
-- Base URL: `https://rt.hgsc.bcm.edu/REST/1.0/`
+- Base URL: `https://rt.hgsc.bcm.edu` by default; see [RT server](#rt-server)
 - Ticket ID: Numeric identifier (e.g., `37525`)
 - Path components: Optional additional paths (e.g., `attachments/1483996/content`)
 

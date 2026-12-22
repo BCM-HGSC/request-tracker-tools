@@ -327,6 +327,27 @@ Text: first line
 
 Success response: `# Ticket 39945 created.`
 
+RT records the authenticated user as `Creator` but does **not** add them as a
+`Requestor`, unlike the web UI and mail-in tickets. `create-ticket` therefore
+fills an absent `Requestor` from the user record below.
+
+### Get a user record
+
+```
+GET /REST/1.0/user/{login}
+```
+
+```
+id: user/22
+Name: jdoe
+Password: ********
+EmailAddress: jdoe@example.org
+RealName: Jane Doe
+```
+
+A user ID works in place of the login. `parser.parse_user_email()` reads
+`EmailAddress`, and treats a payload with no `id: user/...` line as no user.
+
 ### Comment on or reply to a ticket
 
 Both use the same endpoint and differ only in `Action`:

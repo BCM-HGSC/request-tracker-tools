@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+Before reviewing or critiquing content in this repo, read `REVIEW.md`.
+
 ## Project Overview
 
 RT Tools is a Python package for interacting with RT (Request Tracker) systems. The project provides a command-line tool and Python library for authenticating with RT servers and querying ticket information.
@@ -18,6 +20,7 @@ The codebase follows a standard Python package structure with src layout:
   - **`transcript.py`** - Pure rendering of `ticket.md`, the chronological Markdown transcript
   - **`writer.py`** - Builds and sends RT writes: `WriteRequest`, `ticket_create_request()`, `ticket_transaction_request()`, `ticket_resolve_request()`, `send()`. Never touches a terminal.
   - **`console.py`** - Body resolution, preview rendering, and the confirmation rules for writes. Never talks to RT.
+  - **`server.py`** - `RTServer` and `resolve_server()`: which RT host to talk to, its CA bundle, and its cookie file
   - **`credentials.py`** - Password resolution across secret files and the macOS keychain, plus cookie file handling and permission enforcement
   - **`utils.py`** - Small shared helpers
   - **`__init__.py`** - Package initialization with dynamic version loading
@@ -26,13 +29,17 @@ The codebase follows a standard Python package structure with src layout:
 
 **RTSession Class**: Inherits from `requests.Session` and handles:
 - RT server authentication using stored cookies
-- SSL certificate verification with bundled certificate (loaded from package data)
+- Holds an `RTServer` as `session.server`; every URL, the login POST, and the
+  CSRF `Referer` derive from it. There are no module-level URL constants.
+- SSL verification per `RTServer.verify`: the bundled certificate for the
+  default host, `$RT_CA_BUNDLE`/config for any, else the system trust store
 - Cookie persistence using Mozilla cookie jar format
 - Authentication status checking via RT API responses
 - `fetch_rest()` for plain path GETs; `fetch_rest_params()` for GETs with query
   parameters, which also sends a same-origin `Referer` to satisfy RT's CSRF guard
-- `search_tickets()` and `fetch_queue_names()` module-level helpers wrapping the
-  `search/ticket` and `search/queue` endpoints
+- `search_tickets()`, `fetch_queue_names()`, and `fetch_user_email()`
+  module-level helpers wrapping the `search/ticket`, `search/queue`, and
+  `user/{login}` endpoints
 
 **TicketDownloader Class**: Handles comprehensive ticket data retrieval:
 - Downloads ticket metadata, complete history, and all attachments
@@ -60,6 +67,7 @@ The codebase follows a standard Python package structure with src layout:
   `parse_search_results()`, handling `--`-separated blocks, indented continuation
   lines, and the `No matching results.` payload
 - Parses `search/queue` responses into queue names via `parse_queue_names()`
+- Parses `user/{login}` responses into the address via `parse_user_email()`
 - Filters outgoing emails during history parsing
 - Uses string-based dataclasses to match RT API format
 - Handles multi-line content and attachment extraction
@@ -76,6 +84,7 @@ The codebase follows a standard Python package structure with src layout:
 
 **Authentication Flow**:
 1. Attempts to load existing cookies from `~/.secrets/rt-tools/cookies.txt`
+   (`cookies-{host}.txt` beside it for a non-default host)
 2. Checks authorization status by parsing RT server response
 3. If unauthorized, resolves the password via `credentials.fetch_password()`
 4. Performs authentication POST and saves new cookies with mode 0600
@@ -128,9 +137,9 @@ python -m build
 
 ### Running the CLI
 ```bash
-# The commands that talk to the REST API accept --password-file FILE in
-# addition to -v/-q. open-ticket takes none of them: it opens a browser and
-# never authenticates.
+# The commands that talk to the REST API accept --password-file FILE and
+# --rt-url URL in addition to -v/-q. open-ticket takes only --rt-url: it
+# opens a browser and never authenticates.
 
 # Available console scripts:
 download-ticket <ticket_id> [--output-dir DIR | --into DIR] [--transcript] [--prune] [-l/--lean] [-c/--clean]  # Download complete RT ticket data
@@ -184,9 +193,35 @@ download-ticket --verbose 37603 --output-dir /tmp  # Verbose download to /tmp/rt
 
 The package expects:
 - **RT Password**: available from one of the sources in the credential resolution order below
-- **RT Server**: Configured to work with `https://rt.hgsc.bcm.edu/REST/1.0/` endpoint
+- **RT Server**: `https://rt.hgsc.bcm.edu` unless configured otherwise (below)
 
-**Note**: The SSL certificate for RT server verification is bundled as package data and loaded automatically.
+**Note**: The SSL certificate for the default RT server is bundled as package data and loaded automatically.
+
+### RT Server Resolution
+
+`server.resolve_server()`, called by `RTSession()` when no server is passed:
+
+1. `--rt-url URL` command-line option
+2. `$RT_URL` environment variable
+3. `rt_url` in `~/.config/rt-tools/config.toml`
+4. `https://rt.hgsc.bcm.edu`
+
+The URL is normalized (lowercased host, trailing slashes dropped) so spellings
+of the default still count as the default. The CA bundle comes from
+`$RT_CA_BUNDLE`, then `ca_bundle` in the same file; failing both, the bundled
+PEM for the default host only, else `verify=True` (system trust store).
+
+The default host keeps `~/.secrets/rt-tools/cookies.txt`; any other host uses
+`cookies-{host}.txt` beside it, so one server's session cookie is never sent to
+another. Likewise the password: for any other host, `RTServer.password_file`
+(`password-{host}` beside the cookies) replaces steps 2–4 of the credential
+resolution below, so `$RT_PASSWORD_FILE`, the shared files, and the keychain,
+which hold the default host's password, are never sent elsewhere. Only
+`--password-file` still applies.
+
+Tests: an autouse fixture in `conftest.py` clears `$RT_URL`/`$RT_CA_BUNDLE` and
+points `server.CONFIG_FILE` at an absent file, so a developer's own settings
+cannot leak into unit tests. `e2e` tests are exempt.
 
 ### Credential Resolution
 
@@ -318,6 +353,11 @@ does two very different things depending on its `Action` field:
   and the body as `Text:`. `--queue`, `--subject`, `--requestor` and `--cc`
   override individual fields without replacing the file, so the file stays the
   record of what was sent.
+  With no Requestor from either, it defaults to the sender's `EmailAddress`
+  from `user/{login}` (`fetch_user_email()` in `session.py`), because RT records the
+  authenticated user as Creator but not Requestor (issue #30). That lookup
+  runs even under `-n`, so the dry run shows the Requestor RT will record; it
+  is the only dry run that authenticates. The session is reused for the send.
 - `comment-ticket ID` — `Action: comment`. Internal; mails nobody.
 - `reply-ticket ID` — `Action: correspond`. **Mails the requestors**, and
   moves a `new` ticket to `open`. A separate command rather than a flag on
@@ -361,11 +401,11 @@ resolve.
 
 **Parsing Architecture**: Uses centralized parser module (`parser.py`) to eliminate duplicate parsing logic. All RT responses are parsed into structured dataclasses with string attributes to match RT API format.
 
-**Cookie Management**: Uses `http.cookiejar.MozillaCookieJar` for persistent authentication across sessions. Cookies are automatically loaded on RTSession initialization and saved after successful authentication. The jar lives at `~/.secrets/rt-tools/cookies.txt`; the session cookie is a bearer credential, so the file is created mode 0600 in a mode 0700 directory and tightened on load if found more permissive. Earlier versions used `./cookies.txt`, which is no longer read.
+**Cookie Management**: Uses `http.cookiejar.MozillaCookieJar` for persistent authentication across sessions. Cookies are automatically loaded on RTSession initialization and saved after successful authentication. The jar lives at `~/.secrets/rt-tools/cookies.txt`, or `cookies-{host}.txt` beside it for a non-default host; the session cookie is a bearer credential, so the file is created mode 0600 in a mode 0700 directory and tightened on load if found more permissive. Earlier versions used `./cookies.txt`, which is no longer read.
 
 **Error Handling**: Authentication and request failures cause immediate program exit with error logging. The package does not implement retry logic.
 
-**URL Construction**: RT ticket URLs are built using static methods that concatenate base URL with ticket ID and optional path components.
+**URL Construction**: Every URL is built by the session's `RTServer` — `url()`, `rest_url()`, and `ticket_display_url()` — which join path components onto its base URL.
 
 **Response Data**: RT REST API returns attachments surrounded by a prefix and a possible suffix. The prefix is b"RT/x.x.x 200 Ok\n\n", where x.x.x is the RT version. Anything other than this indicates an error. The suffix is present only when the URL ends with "/content/" or "/content". When present, the suffix is 3 newlines: b"\n\n\n". The three newlines never contain carraige returns. Downloading an attachment uses a content URL and requires validating the suffix and removing both suffix and prefix.
 
