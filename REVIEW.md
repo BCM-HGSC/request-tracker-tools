@@ -41,3 +41,28 @@ and stop settled findings from coming back.
   error. Decided 2026-12-22 after a review of PR #32 passed over the
   password being sent to a non-default `--rt-url` host because the
   README described it.
+
+## Branch: search-my-requests
+
+Rules for this branch's subject only. Prune before the branch merges.
+
+### Scope
+
+- BAR: report what is wrong or broken on `search-tickets --mine --open`,
+  `--owner LOGIN --open --queue sub`, `--requestor` and `--cc` alone and
+  combined, and date/queue searches with no watcher filter, which must
+  behave exactly as before. The TicketSQL `build_ticket_query()` emits
+  must agree with the measured behaviour in `docs/rt-rest-1-subset.md`.
+  Docs that contradict `--help` or the code are errors.
+- OUT OF SCOPE: TicketSQL quoting beyond doubling single quotes
+  (backslashes, injection). **Why:** the user queries their own RT with
+  their own access; there is nothing to escalate to.
+- OUT OF SCOPE: lifecycles where `__Active__` means something other than
+  new, open, stalled. **Why:** one RT deployment.
+- OUT OF SCOPE: validating watcher values. An unknown login or address
+  matching nothing is RT's behaviour, not an error.
+- OUT OF SCOPE: odd flag combinations (`--mine` with `--requestor`,
+  duplicate values, statuses RT does not know) unless one yields a wrong
+  result rather than a redundant or empty one.
+
+### Settled
