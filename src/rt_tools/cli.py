@@ -2,6 +2,7 @@
 
 import logging
 import os
+import sys
 import tomllib
 import webbrowser
 from argparse import (
@@ -23,13 +24,14 @@ from .credentials import (
 )
 from .downloader import download_ticket
 from .parser import TicketSummary, parse_content_block, parse_search_results
-from .session import (
-    BASE_URL,
-    REST_URL,
-    RTSession,
-    fetch_queue_names,
-    search_tickets,
+from .server import (
+    CA_BUNDLE_ENV_VAR,
+    CONFIG_FILE,
+    RT_URL_ENV_VAR,
+    RTServer,
+    resolve_server,
 )
+from .session import RTSession, fetch_queue_names, search_tickets
 from .writer import (
     ACTION_COMMENT,
     ACTION_CORRESPOND,
@@ -38,8 +40,6 @@ from .writer import (
     ticket_resolve_request,
     ticket_transaction_request,
 )
-
-TICKET_DISPLAY_URL = f"{BASE_URL}/Ticket/Display.html?id={{}}"
 
 QUEUE_ALIASES = {
     "mft": "Managed File Transfer",
@@ -69,10 +69,7 @@ def download_ticket_cli():
     else:
         target_dir = resolve_target_dir(args)
 
-    with RTSession(password_file=args.password_file) as session:
-        session.authenticate()
-        if args.verbose:
-            session.print_cookies()
+    with open_session(args) as session:
         for ticket_id in args.ticket_ids:
             try:
                 download_ticket(
@@ -210,10 +207,7 @@ def search_tickets_cli():
     args = parse_search_arguments()
     config_logging(args)
 
-    with RTSession(password_file=args.password_file) as session:
-        session.authenticate()
-        if args.verbose:
-            session.print_cookies()
+    with open_session(args) as session:
         queues = validate_queues(resolve_queues(args.queue), fetch_queue_names(session))
         query = build_ticket_query(args.start_date, args.end_date, queues)
         response = search_tickets(session, query, SEARCH_FIELDS)
@@ -493,10 +487,7 @@ def _run_write(request, args) -> None:
             raise SystemExit("aborted; nothing sent")
     except NeedsExplicitYes as e:
         raise SystemExit(str(e)) from e
-    with RTSession(password_file=args.password_file) as session:
-        session.authenticate()
-        if args.verbose:
-            session.print_cookies()
+    with open_session(args) as session:
         result = send(session, request)
     if not result.ok:
         raise SystemExit(f"RT rejected the write: {result.message}")
@@ -507,11 +498,7 @@ def dump_ticket():
     """Main entry point for dumping RT ticket information."""
     args = parse_dump_ticket_arguments()
     config_logging(args)
-    with RTSession(password_file=args.password_file) as session:
-        session.authenticate()
-        if args.verbose:
-            session.print_cookies()
-
+    with open_session(args) as session:
         if args.output:
             output_path = Path(args.output)
             output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -536,10 +523,7 @@ def dump_rest():
     """Entry point for dumping content from RT REST API URLs."""
     args = parse_dump_rest_arguments()
     config_logging(args)
-    with RTSession(password_file=args.password_file) as session:
-        session.authenticate()
-        if args.verbose:
-            session.print_cookies()
+    with open_session(args) as session:
         session.dump_rest(*args.parts)
 
 
@@ -547,7 +531,9 @@ def parse_dump_rest_arguments() -> Namespace:
     """Parse command line arguments for dump-rest."""
     parser = make_parser("Print content from an RT REST API URL")
     parser.add_argument(
-        "parts", nargs="*", help=f"URL path components relative to {REST_URL}"
+        "parts",
+        nargs="*",
+        help="URL path components relative to the RT server's /REST/1.0",
     )
     return parser.parse_args()
 
@@ -556,19 +542,15 @@ def dump_url():
     """Entry point for dumping content from arbitrary RT URLs."""
     args = parse_dump_url_arguments()
     config_logging(args)
-    with RTSession(password_file=args.password_file) as session:
-        session.authenticate()
-        if args.verbose:
-            session.print_cookies()
-        url = "/".join([BASE_URL] + list(args.parts))
-        session.dump_url(url)
+    with open_session(args) as session:
+        session.dump_url(session.server.url(*args.parts))
 
 
 def parse_dump_url_arguments() -> Namespace:
     """Parse command line arguments for dump-url."""
     parser = make_parser("Print content from an RT URL")
     parser.add_argument(
-        "parts", nargs="*", help=f"URL path components relative to {BASE_URL}"
+        "parts", nargs="*", help="URL path components relative to the RT server"
     )
     return parser.parse_args()
 
@@ -580,8 +562,9 @@ def open_ticket():
     the browser already holds that cookie.
     """
     args = parse_open_ticket_arguments()
+    server = server_from_args(args)
     for ticket_id in args.ticket_ids:
-        webbrowser.open(TICKET_DISPLAY_URL.format(ticket_id))
+        webbrowser.open(server.ticket_display_url(ticket_id))
 
 
 def parse_open_ticket_arguments() -> Namespace:
@@ -596,6 +579,7 @@ def parse_open_ticket_arguments() -> Namespace:
     parser.add_argument(
         "--version", action="version", version=f"%(prog)s {__version__}"
     )
+    add_rt_url_argument(parser)
     return parser.parse_args()
 
 
@@ -639,6 +623,38 @@ def add_common_arguments(parser: ArgumentParser) -> None:
         "Secret files must not be readable by group or other (mode "
         f"{SECRET_FILE_MODE:o} or 400).",
     )
+    add_rt_url_argument(parser)
+
+
+def add_rt_url_argument(parser: ArgumentParser) -> None:
+    """Add --rt-url, which selects the RT server."""
+    parser.add_argument(
+        "--rt-url",
+        metavar="URL",
+        help="RT server base URL. Resolution order: 1. --rt-url "
+        f"2. ${RT_URL_ENV_VAR} 3. rt_url in {CONFIG_FILE} "
+        "4. https://rt.hgsc.bcm.edu. "
+        f"Its certificate is checked against ${CA_BUNDLE_ENV_VAR} or "
+        "ca_bundle in the same file if set, else the bundled certificate "
+        "for the default host or the system trust store for any other.",
+    )
+
+
+def open_session(args: Namespace) -> RTSession:
+    """Open an authenticated session on the server the arguments select."""
+    session = RTSession(password_file=args.password_file, server=server_from_args(args))
+    session.authenticate()
+    if args.verbose:
+        session.print_cookies()
+    return session
+
+
+def server_from_args(args: Namespace) -> RTServer:
+    """Resolve the RT server, turning a bad setting into a clean exit."""
+    try:
+        return resolve_server(args.rt_url)
+    except ValueError as e:
+        raise SystemExit(f"{Path(sys.argv[0]).name}: {e}") from e
 
 
 def config_logging(args) -> None:

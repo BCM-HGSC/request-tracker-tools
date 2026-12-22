@@ -5,6 +5,8 @@ from pathlib import Path
 import pytest
 from pytest import fixture
 
+from rt_tools import server
+
 
 def pytest_addoption(parser):
     """Add custom pytest command line options."""
@@ -31,6 +33,21 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if "e2e" in item.keywords:
             item.add_marker(skip_e2e)
+
+
+@fixture(autouse=True)
+def default_rt_server(request, tmp_path_factory, monkeypatch):
+    """Keep the user's $RT_URL, $RT_CA_BUNDLE and config file out of tests.
+
+    End-to-end tests are left alone: they talk to whatever server the user
+    has configured.
+    """
+    if "e2e" in request.keywords:
+        return
+    monkeypatch.delenv(server.RT_URL_ENV_VAR, raising=False)
+    monkeypatch.delenv(server.CA_BUNDLE_ENV_VAR, raising=False)
+    absent = tmp_path_factory.mktemp("rt-config") / "config.toml"
+    monkeypatch.setattr(server, "CONFIG_FILE", absent)
 
 
 @fixture(scope="session")

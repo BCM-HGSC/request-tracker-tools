@@ -18,6 +18,7 @@ The codebase follows a standard Python package structure with src layout:
   - **`transcript.py`** - Pure rendering of `ticket.md`, the chronological Markdown transcript
   - **`writer.py`** - Builds and sends RT writes: `WriteRequest`, `ticket_create_request()`, `ticket_transaction_request()`, `ticket_resolve_request()`, `send()`. Never touches a terminal.
   - **`console.py`** - Body resolution, preview rendering, and the confirmation rules for writes. Never talks to RT.
+  - **`server.py`** - `RTServer` and `resolve_server()`: which RT host to talk to, its CA bundle, and its cookie file
   - **`credentials.py`** - Password resolution across secret files and the macOS keychain, plus cookie file handling and permission enforcement
   - **`utils.py`** - Small shared helpers
   - **`__init__.py`** - Package initialization with dynamic version loading
@@ -26,7 +27,10 @@ The codebase follows a standard Python package structure with src layout:
 
 **RTSession Class**: Inherits from `requests.Session` and handles:
 - RT server authentication using stored cookies
-- SSL certificate verification with bundled certificate (loaded from package data)
+- Holds an `RTServer` as `session.server`; every URL, the login POST, and the
+  CSRF `Referer` derive from it. There are no module-level URL constants.
+- SSL verification per `RTServer.verify`: the bundled certificate for the
+  default host, `$RT_CA_BUNDLE`/config for any, else the system trust store
 - Cookie persistence using Mozilla cookie jar format
 - Authentication status checking via RT API responses
 - `fetch_rest()` for plain path GETs; `fetch_rest_params()` for GETs with query
@@ -128,9 +132,9 @@ python -m build
 
 ### Running the CLI
 ```bash
-# The commands that talk to the REST API accept --password-file FILE in
-# addition to -v/-q. open-ticket takes none of them: it opens a browser and
-# never authenticates.
+# The commands that talk to the REST API accept --password-file FILE and
+# --rt-url URL in addition to -v/-q. open-ticket takes only --rt-url: it
+# opens a browser and never authenticates.
 
 # Available console scripts:
 download-ticket <ticket_id> [--output-dir DIR | --into DIR] [--transcript] [--prune] [-l/--lean] [-c/--clean]  # Download complete RT ticket data
@@ -184,9 +188,31 @@ download-ticket --verbose 37603 --output-dir /tmp  # Verbose download to /tmp/rt
 
 The package expects:
 - **RT Password**: available from one of the sources in the credential resolution order below
-- **RT Server**: Configured to work with `https://rt.hgsc.bcm.edu/REST/1.0/` endpoint
+- **RT Server**: `https://rt.hgsc.bcm.edu` unless configured otherwise (below)
 
-**Note**: The SSL certificate for RT server verification is bundled as package data and loaded automatically.
+**Note**: The SSL certificate for the default RT server is bundled as package data and loaded automatically.
+
+### RT Server Resolution
+
+`server.resolve_server()`, called by `RTSession()` when no server is passed:
+
+1. `--rt-url URL` command-line option
+2. `$RT_URL` environment variable
+3. `rt_url` in `~/.config/rt-tools/config.toml`
+4. `https://rt.hgsc.bcm.edu`
+
+The URL is normalized (lowercased host, trailing slashes dropped) so spellings
+of the default still count as the default. The CA bundle comes from
+`$RT_CA_BUNDLE`, then `ca_bundle` in the same file; failing both, the bundled
+PEM for the default host only, else `verify=True` (system trust store).
+
+The default host keeps `~/.secrets/rt-tools/cookies.txt`; any other host uses
+`cookies-{host}.txt` beside it, so one server's session cookie is never sent to
+another. The password sources are not per-host.
+
+Tests: an autouse fixture in `conftest.py` clears `$RT_URL`/`$RT_CA_BUNDLE` and
+points `server.CONFIG_FILE` at an absent file, so a developer's own settings
+cannot leak into unit tests. `e2e` tests are exempt.
 
 ### Credential Resolution
 

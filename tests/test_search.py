@@ -15,8 +15,8 @@ from rt_tools.cli import (
     write_ticket_tsv,
 )
 from rt_tools.parser import TicketSummary, parse_queue_names, parse_search_results
+from rt_tools.server import DEFAULT_RT_URL, RTServer
 from rt_tools.session import (
-    BASE_URL,
     RTResponseData,
     RTResponseError,
     RTSession,
@@ -56,6 +56,7 @@ Queue: Managed File Transfer
 def test_fetch_rest_params_sends_referer():
     """RT serves an HTML CSRF interstitial without a same-origin Referer."""
     session = MagicMock()
+    session.server = RTServer(DEFAULT_RT_URL)
     session.get.return_value = _raw_response(
         b"RT/4.4.3 200 Ok\n\nid: ticket/42\n",
         "https://rt.hgsc.bcm.edu/REST/1.0/search/ticket?query=id+%3D+42",
@@ -69,7 +70,7 @@ def test_fetch_rest_params_sends_referer():
     (url,) = session.get.call_args.args
     assert url == "https://rt.hgsc.bcm.edu/REST/1.0/search/ticket"
     assert session.get.call_args.kwargs["params"] == {"query": "id = 42"}
-    assert session.get.call_args.kwargs["headers"] == {"Referer": f"{BASE_URL}/"}
+    assert session.get.call_args.kwargs["headers"] == {"Referer": f"{DEFAULT_RT_URL}/"}
 
 
 def test_search_tickets_sends_expected_params():
