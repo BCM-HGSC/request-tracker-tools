@@ -33,6 +33,12 @@ and stop settled findings from coming back.
 - OUT OF SCOPE: CA bundle path handling beyond the `~` expansion
   already done (relative paths, `$VAR`, symlinks). **Why:** not a real
   use.
+- OUT OF SCOPE: TicketSQL quoting beyond doubling single quotes
+  (backslashes, injection). **Why:** the user queries their own RT with
+  their own access; there is nothing to escalate to.
+- OUT OF SCOPE: validating `search-tickets` watcher values. **Why:** an
+  unknown login or address matching nothing is RT's behaviour, not an
+  error.
 
 ## Settled
 
