@@ -84,6 +84,7 @@ The codebase follows a standard Python package structure with src layout:
 
 **Authentication Flow**:
 1. Attempts to load existing cookies from `~/.secrets/rt-tools/cookies.txt`
+   (`cookies-{host}.txt` beside it for a non-default host)
 2. Checks authorization status by parsing RT server response
 3. If unauthorized, resolves the password via `credentials.fetch_password()`
 4. Performs authentication POST and saves new cookies with mode 0600
@@ -396,11 +397,11 @@ resolve.
 
 **Parsing Architecture**: Uses centralized parser module (`parser.py`) to eliminate duplicate parsing logic. All RT responses are parsed into structured dataclasses with string attributes to match RT API format.
 
-**Cookie Management**: Uses `http.cookiejar.MozillaCookieJar` for persistent authentication across sessions. Cookies are automatically loaded on RTSession initialization and saved after successful authentication. The jar lives at `~/.secrets/rt-tools/cookies.txt`; the session cookie is a bearer credential, so the file is created mode 0600 in a mode 0700 directory and tightened on load if found more permissive. Earlier versions used `./cookies.txt`, which is no longer read.
+**Cookie Management**: Uses `http.cookiejar.MozillaCookieJar` for persistent authentication across sessions. Cookies are automatically loaded on RTSession initialization and saved after successful authentication. The jar lives at `~/.secrets/rt-tools/cookies.txt`, or `cookies-{host}.txt` beside it for a non-default host; the session cookie is a bearer credential, so the file is created mode 0600 in a mode 0700 directory and tightened on load if found more permissive. Earlier versions used `./cookies.txt`, which is no longer read.
 
 **Error Handling**: Authentication and request failures cause immediate program exit with error logging. The package does not implement retry logic.
 
-**URL Construction**: RT ticket URLs are built using static methods that concatenate base URL with ticket ID and optional path components.
+**URL Construction**: Every URL is built by the session's `RTServer` — `url()`, `rest_url()`, and `ticket_display_url()` — which join path components onto its base URL.
 
 **Response Data**: RT REST API returns attachments surrounded by a prefix and a possible suffix. The prefix is b"RT/x.x.x 200 Ok\n\n", where x.x.x is the RT version. Anything other than this indicates an error. The suffix is present only when the URL ends with "/content/" or "/content". When present, the suffix is 3 newlines: b"\n\n\n". The three newlines never contain carraige returns. Downloading an attachment uses a content URL and requires validating the suffix and removing both suffix and prefix.
 
