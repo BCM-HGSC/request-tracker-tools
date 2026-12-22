@@ -403,7 +403,7 @@ Common history entry types encountered:
 ## SSL Configuration
 
 This project uses custom SSL certificate verification:
-- **Certificate File**: Bundled with the package (loaded automatically from package data)
+- **Certificate File**: The issuing CA chain for rt.hgsc.bcm.edu (SSL.com intermediate and root), bundled as package data; the server itself sends a stale chain that does not verify
 - **Cookie Storage**: Mozilla cookie jar format (`cookies.txt`)
 - **Session Management**: Persistent across CLI invocations via saved cookies
 
