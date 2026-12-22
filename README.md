@@ -12,7 +12,7 @@ A Python package and command-line tool for interacting with RT (Request Tracker)
 - **Portable Credentials**: Reads the RT password from a `~/.secrets` file on Linux (including the HPC) or the macOS keychain
 - **SSL Certificate Verification**: Custom certificate support for secure RT server connections
 - **Flexible Logging**: Configurable log levels (quiet, normal, verbose) for debugging and production use
-- **Ticket Search**: `search-tickets` filters by creation date and queue and writes TSV, ready to pipe into `download-ticket`
+- **Ticket Search**: `search-tickets` filters by creation date, queue, watcher, and status and writes TSV, ready to pipe into `download-ticket`
 - **Writing to RT**: `create-ticket`, `comment-ticket`, `reply-ticket`, and `resolve-ticket` create tickets, add comments or replies, and resolve tickets, with a preview, a confirmation prompt, and `--dry-run`
 - **Command-line Interface**: Multiple CLI tools for accessing RT ticket data and attachments
 
@@ -375,18 +375,35 @@ search-tickets --queue sub --start-date 2026-09-01
 
 # Feed the IDs to another command
 search-tickets --queue sub --start-date 2026-09-01 | tail -n +2 | cut -f1 | xargs download-ticket
+
+# My open requests, in every queue
+search-tickets --mine --open
+
+# Open tickets I own in Submissions
+search-tickets --owner hale --open --queue sub
 ```
 
 Filters on `Created`, inclusive at both ends, and on queue. `--queue` is
 repeatable and the values are OR'd; `mft` and `sub` are aliases for "Managed
 File Transfer" and "Submissions". Any other value is a literal RT queue name,
 matched case-insensitively against RT's queue list — an unknown name exits 2
-and logs the queues that do exist. Omitting `--queue` searches both aliases.
+and logs the queues that do exist. Omitting `--queue` searches both aliases,
+unless a watcher filter is given, in which case it searches every queue.
+
+Watcher filters: `--requestor ADDRESS`, `--cc ADDRESS`, and `--owner LOGIN`
+(the RT login; Requestor and Cc match email addresses only). `--mine` adds
+your own address, looked up from your RT user record, to the `--requestor`
+addresses. Repeats of one option are OR'd, as are `--mine` and
+`--requestor`; different options are AND'd.
+
+Status filters: `--open` keeps tickets RT's lifecycle counts as active (new,
+open, stalled), i.e. not resolved, rejected, or deleted. `--status S` is
+repeatable and OR'd. The two are mutually exclusive; with neither, every
+status is included.
 
 Output is TSV with a header row: `id`, `subject`, `status`, `created`,
 `last_updated`, `owner`, `queue`. Tabs and newlines inside a field are
-collapsed to single spaces so each ticket occupies exactly one line. All
-statuses are included, resolved ones among them.
+collapsed to single spaces so each ticket occupies exactly one line.
 
 **`dump-ticket`** - Retrieves and displays RT ticket information:
 

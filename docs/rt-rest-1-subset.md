@@ -114,6 +114,21 @@ A query matching nothing returns `200 Ok` with a `No matching results.` payload.
 An unknown queue name is not an error: RT simply matches no tickets. Validate
 queue names against the queue list rather than relying on the search to fail.
 
+Watcher and status clauses, measured against rt.hgsc.bcm.edu (2026-12-22):
+
+- `Requestor = '{address}'` and `Cc = '{address}'` match the email address,
+  case-insensitively. `Requestor = '{login}'` matches nothing, without error.
+  `Requestor.EmailAddress = ...` is equivalent.
+- `Owner = '{login}'` matches the RT login, not an address.
+- `Status = '__Active__'` and `Status = '__Inactive__'` are lifecycle-aware
+  pseudo-statuses. `__Active__` returned exactly what excluding `resolved`,
+  `rejected` and `deleted` one by one returned.
+- A query with no `Queue` clause spans every queue the user can see.
+
+The query must go in the query string, as `requests` `params`, with a
+same-origin `Referer`. Putting it in the URL path (as
+`dump-rest "search/ticket?query=..."` does) gets an HTML page back.
+
 ### Search Queues
 **Endpoint**: `GET /REST/1.0/search/queue?query={query}`
 

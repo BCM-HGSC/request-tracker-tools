@@ -144,7 +144,7 @@ python -m build
 
 # Available console scripts:
 download-ticket <ticket_id> [--output-dir DIR | --into DIR] [--transcript] [--prune] [-l/--lean] [-c/--clean]  # Download complete RT ticket data
-search-tickets [--start-date D] [--end-date D] [--queue Q]...  # Search tickets, print TSV
+search-tickets [--start-date D] [--end-date D] [--queue Q]... [--requestor A]... [--mine] [--owner L]... [--cc A]... [--open | --status S...]  # Search tickets, print TSV
 dump-ticket <ticket_id> [additional_path_parts]  # Dump RT ticket information
 dump-rest [rest_path_parts]                      # Dump content from RT REST API URLs
 dump-url [url_path_parts]                        # Dump content from RT URLs
@@ -176,13 +176,20 @@ export DOWNLOAD_TICKET_DIR=~/tickets && download-ticket 37603  # Downloads to ~/
 # --queue is repeatable; values are OR'd. Aliases: mft="Managed File Transfer",
 # sub="Submissions". Any other value is a literal RT queue name, matched
 # case-insensitively against RT's queue list; an unknown name exits 2 and logs
-# the known queues. Omitting --queue searches both aliases.
+# the known queues. Omitting --queue searches both aliases, or every queue when
+# a watcher filter (--requestor, --mine, --owner, --cc) is given.
+# Watchers: repeats of one option are OR'd, as are --mine and --requestor;
+# different options AND'd.
+# Requestor/Cc match addresses only; Owner takes the login. --mine looks up
+# the session user's address with fetch_user_email().
+# --open is Status = '__Active__' (lifecycle-aware); --status is repeatable;
+# the two are exclusive. With neither, all statuses are included.
 # Output is TSV on stdout with a header row:
-# id, subject, status, created, last_updated, owner, queue. All statuses are
-# included.
+# id, subject, status, created, last_updated, owner, queue.
 search-tickets --start-date 2026-08-01 --end-date 2026-08-31
 search-tickets --queue mft --queue sub --start-date 2026-09-01
 search-tickets --queue sub --start-date 2026-09-01 | tail -n +2 | cut -f1
+search-tickets --mine --open                    # my open requests, all queues
 
 # With logging options
 dump-ticket --verbose <ticket_id>   # Debug level logging

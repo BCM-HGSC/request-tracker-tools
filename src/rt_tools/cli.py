@@ -11,6 +11,7 @@ from argparse import (
     Namespace,
     RawDescriptionHelpFormatter,
 )
+from collections.abc import Sequence
 from datetime import date, timedelta
 from pathlib import Path
 from sys import stdout
@@ -54,6 +55,9 @@ QUEUE_ALIASES = {
     "sub": "Submissions",
 }
 SEARCH_FIELDS = "id,Subject,Status,Created,LastUpdated,Owner,Queue"
+# RT's lifecycle-aware pseudo-status: new, open, stalled, and any other
+# status the queue's lifecycle counts as active.
+ACTIVE_STATUS = "__Active__"
 TSV_COLUMNS = (
     "id",
     "subject",
@@ -216,8 +220,27 @@ def search_tickets_cli():
     config_logging(args)
 
     with open_session(args) as session:
-        queues = validate_queues(resolve_queues(args.queue), fetch_queue_names(session))
-        query = build_ticket_query(args.start_date, args.end_date, queues)
+        requestors = list(args.requestor or [])
+        if args.mine:
+            try:
+                requestors.append(fetch_user_email(session, session.user))
+            except RTResponseError as e:
+                raise SystemExit(f"search-tickets: --mine: {e}") from e
+        has_watcher = bool(requestors or args.owner or args.cc)
+        queues = []
+        if args.queue or not has_watcher:
+            queues = validate_queues(
+                resolve_queues(args.queue), fetch_queue_names(session)
+            )
+        query = build_ticket_query(
+            args.start_date,
+            args.end_date,
+            queues,
+            requestors=requestors,
+            owners=args.owner or [],
+            ccs=args.cc or [],
+            statuses=[ACTIVE_STATUS] if args.open else args.status or [],
+        )
         response = search_tickets(session, query, SEARCH_FIELDS)
 
     if not response.is_ok:
@@ -250,7 +273,49 @@ def parse_search_arguments() -> Namespace:
         help=f"Queue to search; repeatable. Aliases: {alias_help}. "
         "Any other value is used as a literal RT queue name, matched "
         "case-insensitively and checked against the queues RT knows. "
-        "Default: every alias above.",
+        "Default: every alias above, or every queue when --requestor, "
+        "--mine, --owner, or --cc is given.",
+    )
+    watchers = parser.add_argument_group(
+        "watcher filters",
+        "Repeats of one option are OR'd; different options are AND'd.",
+    )
+    watchers.add_argument(
+        "--requestor",
+        metavar="ADDRESS",
+        action="append",
+        help="Tickets with this requestor email address; repeatable",
+    )
+    watchers.add_argument(
+        "--mine",
+        action="store_true",
+        help="Tickets you requested: adds your own address, looked up from "
+        "your RT user record, to the --requestor addresses",
+    )
+    watchers.add_argument(
+        "--owner",
+        metavar="LOGIN",
+        action="append",
+        help="Tickets owned by this RT login (not an address); repeatable",
+    )
+    watchers.add_argument(
+        "--cc",
+        metavar="ADDRESS",
+        action="append",
+        help="Tickets with this Cc email address; repeatable",
+    )
+    status = parser.add_mutually_exclusive_group()
+    status.add_argument(
+        "--open",
+        action="store_true",
+        help="Only active tickets, as RT's lifecycle defines them "
+        "(new, open, stalled): not resolved, rejected, or deleted",
+    )
+    status.add_argument(
+        "--status",
+        metavar="STATUS",
+        action="append",
+        help="Only tickets with this status; repeatable. Default: all statuses",
     )
     return parser.parse_args()
 
@@ -293,15 +358,35 @@ def validate_queues(queues: list[str], known_names: list[str]) -> list[str]:
 
 
 def build_ticket_query(
-    start_date: date | None, end_date: date | None, queues: list[str]
+    start_date: date | None,
+    end_date: date | None,
+    queues: Sequence[str],
+    *,
+    requestors: Sequence[str] = (),
+    owners: Sequence[str] = (),
+    ccs: Sequence[str] = (),
+    statuses: Sequence[str] = (),
 ) -> str:
     """Build the TicketSQL query for a ticket search.
+
+    Each list becomes one parenthesized OR of its values, and the lists are
+    AND'd together; an empty list adds no clause, so no queues means every
+    queue. The caller must supply at least one filter.
 
     The end date is rendered as "Created < end_date + 1 day" so that tickets
     created during the named day are included despite Created being a timestamp.
     """
-    queue_clause = " OR ".join(f"Queue = '{_quote(q)}'" for q in queues)
-    clauses = [f"( {queue_clause} )"]
+    clauses = [
+        _any_of(field, values)
+        for field, values in (
+            ("Queue", queues),
+            ("Requestor", requestors),
+            ("Owner", owners),
+            ("Cc", ccs),
+            ("Status", statuses),
+        )
+        if values
+    ]
 
     if start_date:
         clauses.append(f"Created >= '{start_date.isoformat()}'")
@@ -325,6 +410,11 @@ def write_ticket_tsv(tickets: list[TicketSummary], file=None) -> None:
         values = (getattr(ticket, column) for column in TSV_COLUMNS)
         print("\t".join(_flatten(value) for value in values), file=file)
     file.flush()
+
+
+def _any_of(field: str, values: Sequence[str]) -> str:
+    """A parenthesized TicketSQL OR of field = value for each value."""
+    return "( " + " OR ".join(f"{field} = '{_quote(v)}'" for v in values) + " )"
 
 
 def _quote(value: str) -> str:
