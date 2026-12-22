@@ -14,8 +14,12 @@ The CA bundle used to verify it resolves in this order:
 3. the certificate bundled with this package, for the default host only
 4. the system trust store
 
-The bundled certificate is specific to rt.hgsc.bcm.edu, so any other host
-falls through to the system trust store unless a bundle is named.
+The bundled file holds the CA chain that issues rt.hgsc.bcm.edu's
+certificate (SSL.com OV TLS Issuing RSA CA 1 and its root), not the server
+certificate itself, so it survives renewals from the same CA. It is needed
+because that server sends a stale InCommon chain that omits its issuer. It
+is used for the default host only; any other host falls through to the
+system trust store unless a bundle is named.
 """
 
 import os

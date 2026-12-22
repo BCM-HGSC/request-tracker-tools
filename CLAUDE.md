@@ -195,7 +195,11 @@ The package expects:
 - **RT Password**: available from one of the sources in the credential resolution order below
 - **RT Server**: `https://rt.hgsc.bcm.edu` unless configured otherwise (below)
 
-**Note**: The SSL certificate for the default RT server is bundled as package data and loaded automatically.
+**Note**: The CA chain for the default RT server is bundled as package data
+and loaded automatically. Since 2026-12-22 it is SSL.com's issuing
+intermediate plus root, not the server's own certificate: rt.hgsc.bcm.edu
+sends a stale InCommon chain that omits its issuer, and pinning the CA
+rather than the leaf survives renewals.
 
 ### RT Server Resolution
 
