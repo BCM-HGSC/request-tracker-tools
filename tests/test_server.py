@@ -173,6 +173,13 @@ def test_other_hosts_get_their_own_cookie_file():
     assert one.parent == DEFAULT_COOKIE_FILE.parent
 
 
+def test_only_other_hosts_get_their_own_password_file():
+    assert RTServer(DEFAULT_RT_URL).password_file is None
+    path = RTServer(OTHER_URL).password_file
+    assert path.name == "password-rt-test.example.org"
+    assert path.parent == DEFAULT_COOKIE_FILE.parent
+
+
 # RTSession follows the server
 
 
@@ -183,6 +190,19 @@ def test_session_uses_the_servers_cookie_file_and_trust(tmp_path, monkeypatch):
 
     assert session.cookies.filename == str(tmp_path / "jar.txt")
     assert session.verify is True
+
+
+def test_session_asks_for_the_servers_own_password(tmp_path, monkeypatch):
+    monkeypatch.setattr(RTServer, "cookie_file", tmp_path / "jar.txt")
+    fetched = MagicMock(return_value="pw")
+    monkeypatch.setattr("rt_tools.session.fetch_password", fetched)
+    session = RTSession(server=RTServer(OTHER_URL))
+    monkeypatch.setattr(session, "check_authorized", lambda: False)
+    monkeypatch.setattr(session, "fetch_and_save_auth_cookie", MagicMock())
+
+    session.authenticate()
+
+    assert fetched.call_args.args[2] == RTServer(OTHER_URL).password_file
 
 
 def test_writes_go_to_the_configured_host():

@@ -213,7 +213,11 @@ PEM for the default host only, else `verify=True` (system trust store).
 
 The default host keeps `~/.secrets/rt-tools/cookies.txt`; any other host uses
 `cookies-{host}.txt` beside it, so one server's session cookie is never sent to
-another. The password sources are not per-host.
+another. Likewise the password: for any other host, `RTServer.password_file`
+(`password-{host}` beside the cookies) replaces steps 2–4 of the credential
+resolution below, so `$RT_PASSWORD_FILE`, the shared files, and the keychain,
+which hold the default host's password, are never sent elsewhere. Only
+`--password-file` still applies.
 
 Tests: an autouse fixture in `conftest.py` clears `$RT_URL`/`$RT_CA_BUNDLE` and
 points `server.CONFIG_FILE` at an absent file, so a developer's own settings

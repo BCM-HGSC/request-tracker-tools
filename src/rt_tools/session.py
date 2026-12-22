@@ -153,7 +153,9 @@ class RTSession(Session):
         """Authenticate with RT if not already authenticated."""
         if self.check_authorized():
             return
-        password = fetch_password(self.user, self.password_file)
+        password = fetch_password(
+            self.user, self.password_file, self.server.password_file
+        )
         self.fetch_and_save_auth_cookie(self.user, password)
 
     def check_authorized(self) -> bool:

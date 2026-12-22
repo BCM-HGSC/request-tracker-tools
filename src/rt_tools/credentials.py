@@ -33,7 +33,11 @@ GROUP_AND_OTHER = stat.S_IRWXG | stat.S_IRWXO
 # Password resolution
 
 
-def fetch_password(user: str, password_file: str | os.PathLike | None = None) -> str:
+def fetch_password(
+    user: str,
+    password_file: str | os.PathLike | None = None,
+    host_file: Path | None = None,
+) -> str:
     """Fetch the RT password using the credential resolution order.
 
     1. ``password_file`` argument (``--password-file``)
@@ -41,16 +45,22 @@ def fetch_password(user: str, password_file: str | os.PathLike | None = None) ->
     3. ``~/.secrets/rt-tools/password``, then ``~/.secrets/rt``
     4. macOS keychain (only where ``/usr/bin/security`` exists)
 
+    ``host_file`` is a non-default server's own password file. When given, it
+    replaces 2, 3 and 4, so the default server's password is never sent to
+    another host. ``$RT_PASSWORD_FILE`` is a standing setting like the shared
+    files, so it is skipped too; only ``--password-file`` names a file for a
+    single run.
+
     Exits with an error if no source yields a password.
     """
-    path = resolve_password_file(password_file)
+    path = resolve_password_file(password_file, host_file)
     if path is not None:
         return read_secret_file(path)
-    if keychain_available():
+    if host_file is None and keychain_available():
         return fetch_password_from_keychain(user)
     logger.error(
         "No RT password available. Create %s (mode %o) or pass --password-file.",
-        expand(PASSWORD_FILE_CANDIDATES[0]),
+        expand(host_file or PASSWORD_FILE_CANDIDATES[0]),
         SECRET_FILE_MODE,
     )
     exit(1)
@@ -58,16 +68,20 @@ def fetch_password(user: str, password_file: str | os.PathLike | None = None) ->
 
 def resolve_password_file(
     password_file: str | os.PathLike | None = None,
+    host_file: Path | None = None,
 ) -> Path | None:
     """Return the password file to use, or None to fall through to the keychain.
 
     An explicitly requested file that does not exist is an error rather than a
-    reason to fall back to a different source.
+    reason to fall back to a different source. ``host_file``, when given,
+    stands in for ``$RT_PASSWORD_FILE`` and the shared candidates.
     """
-    for source, value in (
-        ("--password-file", password_file),
-        (f"${PASSWORD_FILE_ENV_VAR}", os.environ.get(PASSWORD_FILE_ENV_VAR)),
-    ):
+    explicit = [("--password-file", password_file)]
+    if host_file is None:
+        explicit.append(
+            (f"${PASSWORD_FILE_ENV_VAR}", os.environ.get(PASSWORD_FILE_ENV_VAR))
+        )
+    for source, value in explicit:
         if value:
             path = expand(value)
             if not path.is_file():
@@ -75,7 +89,8 @@ def resolve_password_file(
                 exit(1)
             return path
 
-    for candidate in PASSWORD_FILE_CANDIDATES:
+    candidates = PASSWORD_FILE_CANDIDATES if host_file is None else (host_file,)
+    for candidate in candidates:
         path = expand(candidate)
         if path.is_file():
             return path

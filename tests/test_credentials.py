@@ -62,6 +62,37 @@ def test_fetch_password_exits_without_any_source(no_candidates, monkeypatch):
         fetch_password("someuser")
 
 
+def test_other_host_never_gets_the_shared_password(secret_file, monkeypatch):
+    """A non-default host skips the shared files and the keychain."""
+    monkeypatch.delenv(PASSWORD_FILE_ENV_VAR, raising=False)
+    monkeypatch.setattr(credentials, "PASSWORD_FILE_CANDIDATES", (secret_file,))
+    monkeypatch.setattr(credentials, "keychain_available", lambda: True)
+    monkeypatch.setattr(
+        credentials, "fetch_password_from_keychain", lambda user: "from-keychain"
+    )
+    with pytest.raises(SystemExit):
+        fetch_password("someuser", host_file=secret_file.parent / "password-other")
+
+
+def test_other_host_ignores_the_password_env_var(secret_file, monkeypatch):
+    monkeypatch.setenv(PASSWORD_FILE_ENV_VAR, str(secret_file))
+    monkeypatch.setattr(credentials, "keychain_available", lambda: False)
+    with pytest.raises(SystemExit):
+        fetch_password("someuser", host_file=secret_file.parent / "password-other")
+
+
+def test_other_host_uses_its_own_password_file(tmp_path, no_candidates):
+    host_file = tmp_path / "password-other"
+    host_file.write_text("test-pw\n")
+    host_file.chmod(0o600)
+    assert fetch_password("someuser", host_file=host_file) == "test-pw"
+
+
+def test_explicit_file_still_wins_for_another_host(secret_file, tmp_path):
+    host_file = tmp_path / "password-other"
+    assert fetch_password("someuser", secret_file, host_file) == "s3cret"
+
+
 # resolve_password_file
 
 

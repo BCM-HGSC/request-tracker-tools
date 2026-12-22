@@ -21,6 +21,7 @@ from .credentials import (
     PASSWORD_FILE_CANDIDATES,
     PASSWORD_FILE_ENV_VAR,
     SECRET_FILE_MODE,
+    SECRETS_DIR,
 )
 from .downloader import download_ticket
 from .parser import TicketSummary, parse_content_block, parse_search_results
@@ -650,6 +651,8 @@ def add_common_arguments(parser: ArgumentParser) -> None:
         f"2. ${PASSWORD_FILE_ENV_VAR} "
         f"3. {PASSWORD_FILE_CANDIDATES[0]} then {PASSWORD_FILE_CANDIDATES[1]} "
         "4. macOS keychain. "
+        "For a non-default --rt-url, 2-4 are replaced by that host's own "
+        f"{SECRETS_DIR}/password-HOST. "
         "Secret files must not be readable by group or other (mode "
         f"{SECRET_FILE_MODE:o} or 400).",
     )

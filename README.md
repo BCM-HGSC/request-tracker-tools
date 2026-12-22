@@ -130,8 +130,10 @@ ca_bundle = "~/certs/rt-test.pem"
 
 Each non-default host keeps its session cookie in its own file,
 `~/.secrets/rt-tools/cookies-{host}.txt`, so no server is offered another's
-cookie. The password resolution above is not per-host: pass `--password-file`
-if the other server takes a different password.
+cookie. The password is per-host too: for a non-default host, steps 2–4 of the
+password resolution above are replaced by `~/.secrets/rt-tools/password-{host}`
+(mode 600), so your normal RT password is never sent to another server.
+`$RT_PASSWORD_FILE` is ignored there; `--password-file` still applies.
 
 ## Usage
 

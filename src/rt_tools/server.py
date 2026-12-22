@@ -72,9 +72,25 @@ class RTServer:
         """
         if self.is_default:
             return DEFAULT_COOKIE_FILE
+        return SECRETS_DIR / f"cookies-{self.slug}.txt"
+
+    @property
+    def password_file(self) -> Path | None:
+        """This server's own password file, or None for the default host.
+
+        None means the shared password sources apply. Any other host gets a
+        file of its own and never the shared sources, which hold the default
+        host's password.
+        """
+        if self.is_default:
+            return None
+        return SECRETS_DIR / f"password-{self.slug}"
+
+    @property
+    def slug(self) -> str:
+        """Host and path as a filename-safe string, e.g. rt-test.example.org"""
         split = urlsplit(self.base_url)
-        slug = re.sub(r"[^A-Za-z0-9.-]+", "_", split.netloc + split.path).strip("_")
-        return SECRETS_DIR / f"cookies-{slug}.txt"
+        return re.sub(r"[^A-Za-z0-9.-]+", "_", split.netloc + split.path).strip("_")
 
     def url(self, *parts: str) -> str:
         """A web UI URL under the base URL."""
